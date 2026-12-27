@@ -2,4 +2,4 @@
 
 Architectural works, along with other creative projects.
 
-To add a project, put its pictures in the `images` folder and edit `projects.js`. The notes at the top of that file explain each part. The About and Contact text is in `index.html`.
+This is the opening screen. `index.html` holds the name and description, `style.css` the page layout, and `fish.js` draws the clownfish, the anemones and the glow. Earlier project, About and Contact sections are in this branch's history (commit 05d60ed).
