@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Geronimo III Pablo</title>
+<meta name="claude:search" content="Portfolio website of an architecture student. Visitors move the sun over a drawing of three columns, browse architectural and other creative projects, and open each one for images and text. Bright lawn green, maroon and white. Draft with marked placeholders.">
+<meta name="description" content="Architectural works and other creative projects by Geronimo III Pablo, BS Architecture student at the University of the Philippines Diliman.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="home" href="#top">Geronimo III Pablo</a>
+  <nav aria-label="Main"><a href="#work">Work</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+</header>
+
+<main id="site">
+  <section class="hero" id="top">
+    <div class="intro">
+      <h1>Geronimo III Pablo</h1>
+      <p>BS Architecture student, University of the Philippines Diliman</p>
+      <a class="button" href="#work">See the work</a>
+    </div>
+    <svg id="scene" viewBox="0 0 130 118" role="img" aria-label="Drawing of a small pavilion whose three columns form the numeral III, casting a shadow on a lawn"></svg>
+    <div class="sun">
+      <label for="hour">Sun over Diliman, <output id="time" for="hour">3:30 pm</output></label>
+      <input id="hour" type="range" min="7" max="17" step="0.05" value="15.5">
+      <div class="months" role="group" aria-label="Month">
+        <button type="button" data-m="Mar">March</button><button type="button" data-m="Jun">June</button><button type="button" data-m="Dec">December</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="work" id="work">
+    <h2>Architectural works</h2>
+    <div class="grid" id="architecture"></div>
+  </section>
+
+  <section class="other">
+    <h2>Other creative work</h2>
+    <div class="grid" id="other"></div>
+  </section>
+
+  <section class="about" id="about">
+    <h2>About</h2>
+    <div>
+      <p class="lead">I’m Geronimo III Pablo, a BS Architecture student at the University of the Philippines Diliman. This site collects my architectural works, along with other creative projects.</p>
+      <p class="todo">Placeholder: two or three sentences about what you like to design, what you’re studying now, and what you’re looking for.</p>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <h2>Contact</h2>
+    <ul>
+      <li class="todo">Placeholder: email address</li>
+      <li class="todo">Placeholder: Instagram, Behance or LinkedIn</li>
+      <li class="todo">Placeholder: résumé or PDF portfolio</li>
+    </ul>
+  </section>
+</main>
+
+<main id="project" hidden></main>
+
+<footer>© 2026 Geronimo III Pablo</footer>
+<script src="projects.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

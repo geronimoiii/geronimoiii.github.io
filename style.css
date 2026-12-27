@@ -1,0 +1,79 @@
+:root{color-scheme:light;--lawn:#a3d153;--shadow:#76a835;--maroon:#7a1533;--ink:#360817;--pink:#f5c9d3;--white:#fff;--gut:clamp(18px,4vw,56px)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px;background:var(--white)}
+body{margin:0;background:var(--white);color:var(--ink);font:17px/1.55 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0}
+h1,h2,h3{font-weight:700;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(32px,4.4vw,52px)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--maroon);outline-offset:3px}
+
+.bar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:0 var(--gut);min-height:60px;background:var(--lawn)}
+.bar a{text-decoration:none;font-weight:500;display:inline-flex;align-items:center;min-height:44px}
+.bar .home{font-weight:700}
+.bar nav{display:flex;gap:clamp(14px,2.5vw,32px)}
+.bar nav a:hover{text-decoration:underline;text-underline-offset:5px}
+
+.hero{position:relative;overflow:hidden;background:var(--lawn);display:grid;grid-template-columns:5fr 7fr;grid-template-rows:1fr auto;column-gap:24px;min-height:min(760px,calc(100svh - 60px));padding:24px var(--gut) 36px}
+.intro{position:relative;z-index:1;align-self:center}
+.intro h1{font-size:clamp(46px,7.2vw,104px);line-height:.94;letter-spacing:-.035em}
+.intro p{font-size:20px;line-height:1.35;max-width:26ch;margin:24px 0 28px}
+.button{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;background:var(--maroon);color:var(--white);text-decoration:none;font-weight:500}
+.button:hover{background:var(--ink)}
+#scene{grid-column:2;grid-row:1/3;align-self:center;width:100%;height:auto;overflow:visible}
+.sun{position:relative;z-index:1;max-width:340px}
+.sun label{display:block;font-weight:500}
+.sun input{width:100%;height:44px;margin:0;appearance:none;background:none;cursor:grab}
+.sun input::-webkit-slider-runnable-track{height:3px;background:var(--ink)}
+.sun input::-moz-range-track{height:3px;background:var(--ink)}
+.sun input::-webkit-slider-thumb{appearance:none;width:26px;height:26px;margin-top:-12px;border-radius:50%;background:var(--white);border:3px solid var(--ink)}
+.sun input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--white);border:3px solid var(--ink)}
+.months{display:flex;gap:20px}
+.months button{font:inherit;color:inherit;background:none;border:0;padding:0;min-height:44px;cursor:pointer}
+.months [aria-pressed=true]{font-weight:700;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+
+.work,.other,.about,.contact{padding:clamp(56px,8vw,112px) var(--gut)}
+.other{background:var(--pink)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(36px,5vw,64px) clamp(16px,2.5vw,32px);margin-top:clamp(28px,4vw,48px)}
+.card{grid-column:span 5;text-decoration:none;display:block}
+.card.wide{grid-column:span 12}.card.mid{grid-column:span 7}.card.half{grid-column:span 6}
+.card h3{font-size:24px;margin-top:16px}
+.card p{margin-top:4px}
+.card:hover h3{text-decoration:underline;text-underline-offset:5px}
+.pic{display:block;width:100%;height:clamp(240px,36vw,500px);object-fit:cover}
+.wide .pic{height:clamp(260px,46vw,620px)}
+.blank{position:relative;display:grid;place-items:center;background:var(--bg);color:var(--fg)}
+.blank svg{width:min(62%,430px);height:66%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.blank span{position:absolute;left:16px;bottom:12px;right:16px;font-size:15px;font-weight:500}
+.todo{border:2px dashed var(--maroon);padding:12px 16px;color:var(--maroon)}
+
+.about{display:grid;grid-template-columns:5fr 7fr;gap:24px;background:var(--white)}
+.lead{font-size:clamp(22px,2.5vw,30px);line-height:1.3;max-width:34ch;margin-bottom:28px}
+.about .todo{max-width:60ch}
+.contact{background:var(--maroon);color:var(--white);display:grid;grid-template-columns:5fr 7fr;gap:24px}
+.contact ul{list-style:none;display:grid;gap:12px}
+.contact .todo{color:var(--white);border-color:var(--pink);max-width:460px}
+.contact :focus-visible{outline-color:var(--white)}
+footer{background:var(--maroon);color:var(--white);padding:28px var(--gut) 32px;font-size:15px}
+
+#project{padding:28px var(--gut) clamp(56px,8vw,112px)}
+#project h1{font-size:clamp(40px,6.5vw,84px);margin:20px 0 28px}
+.back,.next{display:inline-flex;align-items:center;min-height:44px;font-weight:500;text-underline-offset:5px}
+.facts{display:grid;grid-template-columns:5fr 7fr;gap:24px;margin:36px 0 48px}
+.facts dl{display:grid;grid-template-columns:90px 1fr;gap:6px 12px;align-content:start}
+.facts dt{font-weight:700}
+.facts p{font-size:20px;line-height:1.5;max-width:60ch}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+.shots figcaption{margin-top:10px;font-size:15px}
+.shots img.pic{height:auto}
+.next{margin-top:56px;font-size:24px;font-weight:700}
+
+@media(max-width:760px){
+  .hero{grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding-top:28px;row-gap:12px}
+  #scene{grid-column:1;grid-row:auto;max-width:460px;justify-self:center}
+  .sun{max-width:none}
+  .card,.card.wide,.card.mid,.card.half{grid-column:1/-1}
+  .about,.contact,.facts,.shots{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:480px){.bar .home{display:none}.bar nav{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
