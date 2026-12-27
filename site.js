@@ -10,7 +10,7 @@ const DRAWINGS = {
   axon: '<path d="M70 92 18 64V34l52 28zM70 92l52-28V34L70 62zM18 34 70 8l52 26-52 28zM44 21l52 27M32 72V52l14 8v20M84 84V66l14-7v18"/>',
   frame: '<path d="M20 10h100v80H20zM30 20h80v60H30zM30 68l24-24 18 18 12-12 26 26"/><circle cx="90" cy="36" r="7"/>'
 };
-const FIELDS = [["#7a1533", "#fff"], ["#a3d153", "#360817"], ["#f5c9d3", "#7a1533"], ["#fff", "#7a1533"], ["#7a1533", "#fff"]];
+const FIELDS = [["#1257cf", "#fff"], ["#f5643d", "#071d49"], ["#bfe2f7", "#071d49"], ["#fff", "#1257cf"], ["#071d49", "#fff"]];
 
 const picture = (img, n) => {
   if (img?.src) return `<img class="pic" src="${esc(img.src)}" alt="${esc(img.alt || img.caption)}" loading="lazy">`;
@@ -46,90 +46,4 @@ const route = () => {
 };
 addEventListener("hashchange", route);
 route();
-
-/* ---------- Sun study: three columns, lit by the real sun angle at Diliman ----------
-   x is east, y is north, z is up. The drawing is an elevation oblique, seen from the south. */
-const LAT = 14.65 * Math.PI / 180, LON = 121.07;
-const MONTHS = { Mar: [0, -7.5], Jun: [23.44, -1.8], Dec: [-23.44, 2] }; // declination in degrees, equation of time in minutes
-let month = "Dec";
-
-const box = (x0, x1, z0, z1) => ({ a: [x0, 0, z0], b: [x1, 24, z1] });
-const BOXES = [box(0, 78, 0, 6), box(6, 20, 6, 66), box(32, 46, 6, 66), box(58, 72, 6, 66), box(0, 78, 66, 76)];
-const flat = ([x, y, z]) => [18 + x + y * .55, 104 - z - y * .45];
-const poly = (pts, fill, extra = "") => `<polygon points="${pts.map(p => flat(p).map(n => n.toFixed(2)).join()).join(" ")}" fill="${fill}" ${extra}/>`;
-const corners = (a, b) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => [i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]]);
-
-const hull = (pts, u, v) => {
-  const s = [...pts].sort((p, q) => p[u] - q[u] || p[v] - q[v]);
-  const half = list => {
-    const h = [];
-    for (const p of list) {
-      while (h.length > 1) {
-        const [o, q] = h.slice(-2);
-        if ((q[u] - o[u]) * (p[v] - o[v]) - (q[v] - o[v]) * (p[u] - o[u]) > 0) break;
-        h.pop();
-      }
-      h.push(p);
-    }
-    return h.slice(0, -1);
-  };
-  return [...half(s), ...half(s.reverse())];
-};
-
-// Shadows that every box throws on the plane where axis k equals c, for boxes on its positive side.
-const cast = (k, c, sun, fill, extra) => BOXES.map(({ a, b }) => {
-  if (b[k] <= c + 1e-6) return "";
-  const lo = [...a]; lo[k] = Math.max(lo[k], c);
-  const pts = corners(lo, b).map(p => { const t = (p[k] - c) / sun[k]; return p.map((n, j) => n - sun[j] * t); });
-  return poly(hull(pts, (k + 1) % 3, (k + 2) % 3), fill, extra);
-}).join("");
-
-const draw = () => {
-  const hour = +$("#hour").value, [dec, eot] = MONTHS[month], d = dec * Math.PI / 180;
-  const H = (hour + ((LON - 120) * 4 + eot) / 60 - 12) * 15 * Math.PI / 180;
-  const sun = [
-    -Math.cos(d) * Math.sin(H),
-    Math.sin(d) * Math.cos(LAT) - Math.cos(d) * Math.cos(H) * Math.sin(LAT),
-    Math.sin(LAT) * Math.sin(d) + Math.cos(LAT) * Math.cos(d) * Math.cos(H)
-  ];
-  const LIT = "#fff", DIM = "#7a1533";
-  let clips = "", out = cast(2, 0, sun, "#76a835");
-  BOXES.forEach(({ a, b }, i) => {
-    const faces = [
-      [2, b[2], sun[2], [[a[0], a[1], b[2]], [b[0], a[1], b[2]], [b[0], b[1], b[2]], [a[0], b[1], b[2]]]],
-      [0, b[0], sun[0], [[b[0], a[1], a[2]], [b[0], b[1], a[2]], [b[0], b[1], b[2]], [b[0], a[1], b[2]]]],
-      [1, a[1], -sun[1], [[a[0], a[1], a[2]], [b[0], a[1], a[2]], [b[0], a[1], b[2]], [a[0], a[1], b[2]]]]
-    ];
-    for (const [k, c, facing, pts] of faces) {
-      const lit = facing > .001;
-      out += poly(pts, lit ? LIT : k === 1 ? "#b04a69" : DIM, 'stroke="#7a1533" stroke-width=".35" stroke-linejoin="round"');
-      if (lit && k !== 1) {
-        clips += `<clipPath id="c${i}${k}">${poly(pts, "#000")}</clipPath>`;
-        out += `<g clip-path="url(#c${i}${k})">${cast(k, c, sun, DIM)}</g>`;
-      }
-    }
-  });
-  $("#scene").innerHTML = `<defs>${clips}</defs>${out}`;
-  const m = Math.round(hour * 60), h = Math.floor(m / 60);
-  const label = `${(h + 11) % 12 + 1}:${String(m % 60).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
-  $("#time").textContent = label;
-  $("#hour").setAttribute("aria-valuetext", label);
-  document.querySelectorAll("[data-m]").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === month));
-};
-
-let playing = !matchMedia("(prefers-reduced-motion:reduce)").matches;
-$("#hour").addEventListener("input", () => { playing = false; draw(); });
-document.querySelectorAll("[data-m]").forEach(b => b.addEventListener("click", () => { playing = false; month = b.dataset.m; draw(); }));
-if (playing) {
-  const start = performance.now();
-  const step = now => {
-    if (!playing) return;
-    const t = Math.min(1, Math.max(0, now - start) / 2200);
-    $("#hour").value = 8 + 7.5 * (1 - (1 - t) ** 3);
-    draw();
-    if (t < 1) requestAnimationFrame(step); else playing = false;
-  };
-  requestAnimationFrame(step);
-}
-draw();
 }
