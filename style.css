@@ -18,4 +18,12 @@ h1,p{margin:0}
 .pause{position:absolute;right:var(--gut);bottom:20px;font:inherit;font-weight:500;color:var(--white);background:#030a24cc;border:0;border-radius:22px;padding:0 20px;min-height:44px;cursor:pointer}
 .pause:hover{background:#0b1f5c}
 .pause[hidden]{display:none}
-@media(max-aspect-ratio:4/5){.poster{font-size:min(31vw,17svh)}.poster span{display:block}.who{font-size:min(15px,3.7vw)}}
+/* On phones the name stacks. GERO and NIMO are sized, and nudged, so their edges line up with PABLO's. */
+@media(max-aspect-ratio:4/5){
+  .poster{font-size:min(31vw,17svh)}
+  .poster span{display:block;position:relative}
+  .poster div:first-child span:first-child{font-size:1.1738em;line-height:.829}
+  .poster div:first-child span:last-child{font-size:1.1561em;line-height:.832;left:-.0192em}
+  .poster div:last-child span:first-child{left:-.019em}
+  .who{font-size:min(15px,3.7vw)}
+}

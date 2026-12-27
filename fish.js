@@ -460,11 +460,11 @@ const layout = () => {
   ink.width = canvas.width; ink.height = canvas.height;
   c.fillStyle = "#000"; c.fillRect(0, 0, ink.width, ink.height);
   c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-  const css = getComputedStyle(poster), font = parseFloat(css.fontSize);
-  c.font = `${css.fontWeight} ${font}px ${css.fontFamily}`; c.fillStyle = "#fff";
+  c.fillStyle = "#fff";
   let top = 1e9, bottom = 0, left = 1e9, right = 0;
   for (const s of poster.querySelectorAll("span")) {
-    const range = document.createRange();
+    const css = getComputedStyle(s), font = parseFloat(css.fontSize), range = document.createRange();
+    c.font = `${css.fontWeight} ${font}px ${css.fontFamily}`;
     range.selectNodeContents(s);
     const b = range.getBoundingClientRect(), m = c.measureText(s.textContent);
     const asc = m.fontBoundingBoxAscent ?? font * .95, desc = m.fontBoundingBoxDescent ?? font * .25;
