@@ -1,4 +1,4 @@
-# Geronimo III Pablo, portfolio
+# Geronimo Pablo III, portfolio
 
 Architectural works, along with other creative projects.
 
