@@ -33,8 +33,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 /* The page sinks into deeper water as it scrolls. */
 .hero::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,var(--sea) 92%);opacity:var(--dive,0);pointer-events:none}
-.down,.view,.close{display:inline-grid;place-items:center;min-height:48px;padding:0 24px;border:0;border-radius:24px;background:var(--orange);color:var(--sea);font-weight:700;text-decoration:none;box-shadow:0 0 28px #ff7a2055;transition:background .2s,box-shadow .2s}
-.down:hover,.view:hover,.close:hover{background:#ffa45e;box-shadow:0 0 40px #ff7a2099}
+.down,.view,.close,.unlock{display:inline-grid;place-items:center;min-height:48px;padding:0 24px;border:0;border-radius:24px;background:var(--orange);color:var(--sea);font-weight:700;text-decoration:none;box-shadow:0 0 28px #ff7a2055;transition:background .2s,box-shadow .2s}
+.down:hover,.view:hover,.close:hover,.unlock:hover{background:#ffa45e;box-shadow:0 0 40px #ff7a2099}
 .down{position:absolute;left:50%;bottom:20px;translate:-50% 0;z-index:1}
 
 .works{position:relative;height:100vh;height:100svh;min-height:360px;overflow:hidden}
@@ -45,13 +45,20 @@ button{font:inherit;color:inherit;cursor:pointer}
 .head h2{font-size:28px;line-height:1.1;font-weight:700}
 .count{color:var(--orange);font-weight:500;font-variant-numeric:tabular-nums}
 .front{position:absolute;left:var(--gut);bottom:36px;width:min(37vw,720px);pointer-events:none}
-.front h3{font-weight:700;line-height:1;letter-spacing:-.015em;text-wrap:balance;text-shadow:0 2px 24px #030a24,0 0 60px #030a24}
+.front{isolation:isolate}
+.front::before{content:"";position:absolute;z-index:-1;inset:-70px -90px -70px -140px;background:radial-gradient(closest-side,#030a24d9,#030a2499 55%,transparent)}
+.front h3{font-weight:700;line-height:1;letter-spacing:-.015em;text-wrap:balance}
 .front p{margin:14px 0 22px;color:var(--soft);text-shadow:0 1px 12px #030a24}
 .front h3,.front p{transition:opacity .45s,filter .45s,translate .6s cubic-bezier(.2,.7,.2,1)}
 .front.away h3,.front.away p{opacity:0;filter:blur(10px);translate:0 14px;transition-duration:.24s}
 .view{pointer-events:auto}
 .works>*{transition:opacity .4s,visibility .4s}
 .held .drawn>:not(#ring,.list){opacity:0;visibility:hidden}
+/* While the chest is closed there is only the chest, and the button that opens it. */
+.unlock{position:absolute;left:50%;bottom:36px;translate:-50% 0}
+.unlock[hidden]{display:none}
+.sealed .steer [data-turn]{display:none}
+.sealed :is(.front,.count),.opening :is(.unlock,.steer){opacity:0;visibility:hidden}
 .steer{display:flex;gap:10px}
 .works>.steer{position:absolute;right:var(--gut);bottom:36px}
 .steer button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:2px solid var(--orange);border-radius:50%;background:#030a24b3;color:var(--orange);transition:background .2s,color .2s}
@@ -68,7 +75,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .list span{color:var(--soft)}
 .works:not(.drawn,.waiting){height:auto}
 .waiting>*{visibility:hidden}
-.works:not(.drawn) :is(.front,.steer,.count),.drawn .list{display:none}
+.works:not(.drawn) :is(.front,.steer,.count,.unlock),.drawn .list{display:none}
 
 /* An opened work. The ring's canvas shows through behind it. */
 .detail{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:88px var(--gut) 40px;background:none;color:var(--white);grid-template-columns:minmax(0,1.62fr) minmax(300px,1fr);gap:clamp(28px,4vw,64px);overflow:hidden}
@@ -99,7 +106,7 @@ body:not(:has(.drawn)) .detail{background:var(--sea)}
 @media(min-aspect-ratio:9/10) and (max-height:499px){
   .head{top:14px}.head h2{font-size:22px}
   .front{bottom:14px}.front p{margin:4px 0 8px}
-  .works>.steer{bottom:14px}
+  .works>.steer,.unlock{bottom:14px}
   .detail{padding-block:16px;gap:28px}.close{top:14px}.story{padding-top:56px}
 }
 @media(max-aspect-ratio:9/10){
@@ -107,6 +114,7 @@ body:not(:has(.drawn)) .detail{background:var(--sea)}
   .front p{margin:10px 0 0}
   .view{position:absolute;left:0;bottom:-72px}
   .works>.steer{bottom:24px;gap:8px}
+  .unlock{bottom:24px}
   .head{top:20px}
   .detail{grid-template:minmax(0,43fr) minmax(0,57fr)/minmax(0,1fr);gap:18px;padding:80px var(--gut) 0}
   .story{align-self:start;padding-bottom:32px}

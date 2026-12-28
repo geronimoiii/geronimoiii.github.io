@@ -28,16 +28,16 @@ precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map; void main(
 const ARM_V = `#version 300 es
 precision highp float;
 layout(location=0) in vec2 ring; layout(location=1) in vec4 root; layout(location=2) in vec4 aim; layout(location=3) in vec4 look;  // root+length, aim+radius, phase hue bendx bendz
-uniform vec3 cam; uniform vec4 trail[10]; uniform float size, time;
+uniform vec3 cam; uniform mat4 stage; uniform vec4 trail[10]; uniform float span, time;   // span: how wide the current is, in the units of the roots
 out vec3 vp, vn; out vec4 vt;
 vec3 arm(float t){
   if(look.y<0.) return root.xyz+aim.xyz*root.w*t;   // the solid body the arms grow from
   float ph=look.x, k=t*t;
   vec3 p=root.xyz+aim.xyz*root.w*t+vec3(look.z,.0,look.w)*root.w*k;
   p.y+=root.w*.10*k*(1.-t);
-  p.x+=root.w*k*(.13*sin(time*.9+ph+root.x/size*2.2)+.06*sin(time*2.1+ph*1.7+t*3.));
+  p.x+=root.w*k*(.13*sin(time*.9+ph+root.x/span*2.2)+.06*sin(time*2.1+ph*1.7+t*3.));
   p.z+=root.w*k*.09*sin(time*.7+ph*2.3);
-  for(int i=0;i<4;i++){ vec3 d=p-trail[i].xyz; float l=length(d)+1e-3; p+=d/l*size*.13*t*exp(-l*l/(size*size*.045)); }
+  for(int i=0;i<4;i++){ vec3 d=p-trail[i].xyz; float l=length(d)+1e-3; p+=d/l*span*.13*t*exp(-l*l/(span*span*.045)); }
   return p;
 }
 void main(){
@@ -46,9 +46,9 @@ void main(){
   float an=ring.y*6.28319; vec3 side=A*cos(an)+B*sin(an);
   vn=side*cos(cap)+T*sin(cap); vp=p+(side*cos(cap)+T*sin(cap))*r;
   if(look.y<0.) r=aim.w;
-  float hot=0.; for(int i=0;i<10;i++){ vec3 d=(p-trail[i].xyz)/size; hot+=trail[i].w*exp(-dot(d,d)/.030); }
-  vt=vec4(t+cap*.02,look.y,min(hot,1.4),look.x);
-  float w=1.-vp.z/cam.z; gl_Position=vec4(vp.x/cam.x*2.,vp.y/cam.y*2.,-vp.z/cam.z*w,w);
+  float hot=0.; for(int i=0;i<10;i++){ vec3 d=(p-trail[i].xyz)/span; hot+=trail[i].w*exp(-dot(d,d)/.030); }
+  vt=vec4(t+cap*.02,look.y,min(hot,1.4),look.x); vp=(stage*vec4(vp,1.)).xyz; vn=mat3(stage)*vn;
+  float w=1.-vp.z/cam.z; gl_Position=vec4(vp.x/cam.x*2.,vp.y/cam.y*2.,-vp.z/cam.z*.5*w,w);
 }`;
 const ARM_F = `#version 300 es
 precision highp float; in vec3 vp, vn; in vec4 vt; out vec4 o; uniform vec3 cam; uniform float size, time, dim;
