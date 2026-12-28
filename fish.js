@@ -7,17 +7,10 @@ const button = document.querySelector("#pause");
 const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
 const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const LAP = 9.5;                               // seconds for one loop
+const { NOISE, CAUSTIC, QUAD, BLUR, COPY, ARM_V, ARM_F, DOWN, UP, armShape } = Water;
+const program = (vs, fs) => Water.program(gl, vs, fs), texture = (...a) => Water.texture(gl, ...a);
 
 /* ---------- Shaders ---------- */
-const NOISE = `
-float hash(vec2 q){ q=fract(q*vec2(123.34,456.21)); q+=dot(q,q+45.32); return fract(q.x*q.y); }
-float noise(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
-float fbm(vec2 q){ float s=0., a=.5; for(int i=0;i<5;i++){ s+=a*noise(q); q=mat2(1.6,1.2,-1.2,1.6)*q+7.3; a*=.5; } return s/.97; }`;
-
-const QUAD = `#version 300 es
-out vec2 uv; void main(){ vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; uv=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
-
 // The skin is painted once, when the page opens. Layer 0 is the body, 1 to 5 are the fins.
 const PAINT = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform int layer;
@@ -206,9 +199,6 @@ void main(){
   o=vec4(col*alpha,alpha);
 }`;
 
-const BLUR = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map; uniform vec2 step_;
-void main(){ vec4 s=vec4(0.); float t=0.; for(int i=-10;i<11;i++){ float w=exp(-float(i*i)/38.); s+=w*texture(map,uv+step_*float(i)); t+=w; } o=s/t; }`;
 const SEA = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform vec3 cam; uniform float time;
 ${NOISE}
@@ -221,83 +211,45 @@ void main(){
   c+=vec3(.003,.016,.060)*exp(-pow(length(p-vec2(0.,.05))/.55,2.));
   o=vec4(c,1.);
 }`;
-const COPY = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map; void main(){ o=texture(map,uv); }`;
+// The name: sunlight ripples over it, and it lights up where the fish has just been, orange at first, then pink, then blue.
 const LETTERS = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D text, fishNear;
-void main(){ float a=texture(text,uv).r, f=texture(fishNear,uv).r; if(a<.02) discard;
-  vec3 c=mix(vec3(.70,.80,1.),vec3(.96,.98,1.),smoothstep(.25,.62,uv.y)); c=mix(c,vec3(.030,.050,.170),f*.80); o=vec4(c*a,a); }`;
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D text, words, fishNear; uniform vec3 cam; uniform float size, time; uniform vec4 wake[16];
+${NOISE}${CAUSTIC}
+void main(){
+  float a=texture(text,uv).r; if(a<.02) discard;
+  vec2 p=(uv-.5)*cam.xy, e=vec2(size*.016)/cam.xy; float f=texture(fishNear,uv).r, deep=texture(words,uv).r;
+  vec2 slope=vec2(texture(words,uv+vec2(e.x,0.)).r-texture(words,uv-vec2(e.x,0.)).r,texture(words,uv+vec2(0.,e.y)).r-texture(words,uv-vec2(0.,e.y)).r);
+  float lift=dot(slope,vec2(.35,-.94));                             // light from above catches the upper edges
+  float k=caustic(p/size*5.2,time*1.15), top=smoothstep(.25,.62,uv.y);
+  vec3 c=mix(vec3(.56,.68,.94),vec3(.78,.86,.98),top)*(.90+.22*lift); c+=vec3(.50,.56,.52)*k*mix(.80,1.,top);
+  float heat=0.; vec3 tint=vec3(0.);
+  for(int i=0;i<16;i++){
+    float age=float(i)/15., r=mix(.17,.30,age); vec2 d=(p-wake[i].xy)/size; float w=wake[i].w*exp(-dot(d,d)/(r*r));
+    vec3 h=age<.33?mix(vec3(1.66,.42,.035),vec3(1.58,.24,.022),age/.33):age<.58?mix(vec3(1.58,.24,.022),vec3(1.22,.13,.66),(age-.33)/.25):mix(vec3(1.22,.13,.66),vec3(.12,.40,1.70),min((age-.58)/.32,1.));
+    heat+=w; tint+=h*w;
+  }
+  tint/=max(heat,1e-4); heat=1.-exp(-heat*heat*3.2);
+  c=mix(c,tint*(.66+.34*k+.20*deep*deep+.25*lift)+vec3(.10,.10,.06)*k,heat);
+  c=mix(c,vec3(.030,.050,.170),f*.72); o=vec4(c*a,a);
+}`;
 
-// One anemone arm: a tapering tube with a rounded, glowing tip. It sways, and leans away from the fish.
-const ARM_V = `#version 300 es
-precision highp float;
-layout(location=0) in vec2 ring; layout(location=1) in vec4 root; layout(location=2) in vec4 aim; layout(location=3) in vec4 look;  // root+length, aim+radius, phase hue bendx bendz
-uniform vec3 cam; uniform vec4 trail[10]; uniform float size, time;
-out vec3 vp, vn; out vec4 vt;
-vec3 arm(float t){
-  if(look.y<0.) return root.xyz+aim.xyz*root.w*t;   // the solid body the arms grow from
-  float ph=look.x, k=t*t;
-  vec3 p=root.xyz+aim.xyz*root.w*t+vec3(look.z,.0,look.w)*root.w*k;
-  p.y+=root.w*.10*k*(1.-t);
-  p.x+=root.w*k*(.13*sin(time*.9+ph+root.x/size*2.2)+.06*sin(time*2.1+ph*1.7+t*3.));
-  p.z+=root.w*k*.09*sin(time*.7+ph*2.3);
-  for(int i=0;i<4;i++){ vec3 d=p-trail[i].xyz; float l=length(d)+1e-3; p+=d/l*size*.13*t*exp(-l*l/(size*size*.045)); }
-  return p;
-}
-void main(){
-  float t=min(ring.x,1.), cap=max(ring.x-1.,0.)*1.5708, r=aim.w*(1.-.34*t)*(1.+.42*exp(-pow((t-1.)/.10,2.)));
-  vec3 p=arm(t), T=normalize(p-arm(t-.04)), A=normalize(cross(T,abs(aim.z)>.55?vec3(.1,1.,0.):vec3(0.,.1,1.))), B=cross(A,T);
-  float an=ring.y*6.28319; vec3 side=A*cos(an)+B*sin(an);
-  vn=side*cos(cap)+T*sin(cap); vp=p+(side*cos(cap)+T*sin(cap))*r;
-  if(look.y<0.) r=aim.w;
-  float hot=0.; for(int i=0;i<10;i++){ vec3 d=(p-trail[i].xyz)/size; hot+=trail[i].w*exp(-dot(d,d)/.030); }
-  vt=vec4(t+cap*.02,look.y,min(hot,1.4),look.x);
-  float w=1.-vp.z/cam.z; gl_Position=vec4(vp.x/cam.x*2.,vp.y/cam.y*2.,-vp.z/cam.z*w,w);
-}`;
-const ARM_F = `#version 300 es
-precision highp float; in vec3 vp, vn; in vec4 vt; out vec4 o; uniform vec3 cam; uniform float size, time, dim;
-vec3 hue(vec3 a, vec3 b, vec3 c, float h){ return h<.5?mix(a,b,h*2.):mix(b,c,h*2.-1.); }
-void main(){
-  vec3 N=normalize(vn), V=normalize(vec3(-vp.xy*.35,cam.z-vp.z)); float t=vt.x, h=vt.y, nv=max(dot(N,V),0.), rim=pow(1.-nv,2.2);
-  bool core=h<0.; h=abs(h); vec3 shaft=hue(vec3(.010,.060,.340),vec3(.052,.018,.300),vec3(.230,.018,.230),h);
-  vec3 tip=hue(vec3(.34,.86,1.75),vec3(.30,.36,2.10),vec3(1.45,.52,1.70),h);
-  float up=N.y*.5+.5, e=pow(smoothstep(.50,1.,t),2.2);
-  vec3 c=shaft*(.22+.95*up*up)*mix(.10,1.,smoothstep(.0,.75,t));
-  c+=shaft*rim*1.5*smoothstep(.1,.8,t);
-  float pulse=pow(.5+.5*sin(t*4.2-time*1.25+vt.w),10.);
-  float glow=.55+.30*sin(time*.8+vt.w*1.7)+1.35*vt.z;
-  c+=tip*e*glow*(.55+.45*nv)+tip*pulse*(.045+.40*vt.z)*smoothstep(.1,.6,t);
-  if(core) c=shaft*(.03+.10*up*up);
-  c+=vec3(.9,.97,1.)*pow(max(dot(N,normalize(vec3(-.40,.80,.62)+V)),0.),40.)*.10*t*(core?0.:1.);
-  c=mix(c,vec3(.006,.020,.110),clamp(-vp.z/size*.40-.04,0.,.80));
-  o=vec4(c*dim,1.);
-}`;
 const DUST_V = `#version 300 es
 precision highp float; layout(location=0) in vec4 seed;
-uniform vec3 cam; uniform vec4 trail[10]; uniform float size, time, px; out float hot; out float far;
+uniform vec3 cam; uniform vec4 trail[10]; uniform float size, time, px; out float hot; out float far; out float warm;
 void main(){
   vec3 p=vec3((fract(seed.x+time*.006*(seed.w-.3))-.5)*cam.x*1.25,(fract(seed.y+time*.010*(.4+seed.w))-.5)*cam.y*1.2,(seed.z-1.03)*size*1.1);
   p.xy+=size*.03*vec2(sin(time*.7+seed.w*40.),cos(time*.55+seed.x*50.));
   hot=0.; for(int i=0;i<10;i++){ vec3 d=(p-trail[i].xyz)/size; hot+=trail[i].w*exp(-dot(d*vec3(1.,1.,.55),d)/.040); }
-  hot=min(hot,1.3); float w=1.-p.z/cam.z; far=smoothstep(.72,1.,seed.z);
+  hot=min(hot,1.3); float w=1.-p.z/cam.z; far=smoothstep(.72,1.,seed.z); warm=step(.62,seed.w);
   gl_Position=vec4(p.x/cam.x*2.,p.y/cam.y*2.,-p.z/cam.z*w,w);
   gl_PointSize=px*(size/540.)*(3.2+5.*seed.w*seed.w+far*9.+hot*5.)/w;
 }`;
 const DUST_F = `#version 300 es
-precision mediump float; in float hot; in float far; out vec4 o;
+precision mediump float; in float hot; in float far; in float warm; out vec4 o;
 void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard;
   float core=mix(exp(-d*d*7.),smoothstep(1.,.75,d)*.10,far);
-  o=vec4(mix(vec3(.05,.24,.62),vec3(.25,1.15,1.70),min(hot,1.))*core*(.55+1.9*hot),0.); }`;
+  o=vec4(mix(mix(vec3(.05,.24,.62),vec3(.42,.17,.10),warm),mix(vec3(.25,1.15,1.70),vec3(1.90,.70,.24),warm),min(hot,1.))*core*(.55+1.9*hot),0.); }`;
 
-// Bloom: bright parts are shrunk step by step, then spread back out as a soft halo.
-const DOWN = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map; uniform vec2 step_; uniform float first;
-void main(){ vec4 s=vec4(0.); for(int i=-1;i<2;i++) for(int j=-1;j<2;j++){ float w=(i==0?2.:1.)*(j==0?2.:1.);
-    vec4 c=texture(map,uv+vec2(i,j)*step_); if(first>.5){ float l=max(c.r,max(c.g,c.b)); c=min(c,6.)*smoothstep(.95,1.5,l); } s+=c*w; }
-  o=vec4(s.rgb/16.,1.); }`;
-const UP = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D map; uniform vec2 step_; uniform float gain;
-void main(){ vec4 s=vec4(0.); for(int i=-1;i<2;i++) for(int j=-1;j<2;j++) s+=texture(map,uv+vec2(i,j)*step_)*(i==0?2.:1.)*(j==0?2.:1.); o=vec4(s.rgb/16.*gain,1.); }`;
 const FINISH = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D scene, fore, bloom;
 ${NOISE}
@@ -368,40 +320,6 @@ for (const s of [1, -1]) {
 }
 
 /* ---------- Drawing set-up ---------- */
-const EASE = "highp float ease(highp float a, highp float b, highp float x){ x=clamp((x-a)/(b-a),0.,1.); return x*x*(3.-2.*x); }";
-const program = (vs, fs) => {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src.replaceAll("smoothstep(", "ease(").replace("#version 300 es", "$&\n" + EASE)); gl.compileShader(s);   // the built-in is undefined when a > b
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    gl.attachShader(p, s);
-  }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const at = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < n; i++) { const u = gl.getActiveUniform(p, i); at[u.name.replace("[0]", "")] = [gl.getUniformLocation(p, u.name), u.type]; }
-  return set => {                              // use the program and hand it its values
-    gl.useProgram(p);
-    for (const k in set) {
-      if (!at[k]) continue;
-      const [loc, type] = at[k], v = set[k];
-      if (type === gl.FLOAT) gl.uniform1f(loc, v);
-      else if (type === gl.FLOAT_VEC2) gl.uniform2fv(loc, v);
-      else if (type === gl.FLOAT_VEC3) gl.uniform3fv(loc, v);
-      else if (type === gl.FLOAT_VEC4) gl.uniform4fv(loc, v);
-      else if (type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(loc, false, v);
-      else gl.uniform1i(loc, v);
-    }
-  };
-};
-const texture = (unit, target, filter = gl.LINEAR, small = filter) => {
-  const t = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t);
-  gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, small); gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, filter);
-  gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return t;
-};
 const T = { skin: 0, fins: 1, spine: 2, depth: 3, text: 4, words: 5, near: 6, spare: 7, back: 8, fore: 9, mist: 10, scene: 11, b0: 12, b1: 13, b2: 14, b3: 15 }, DEPTH = 1024;
 let use, vao, empty, tex = {}, fbo, depthFbo, smallFbo, smallDepth, sceneFbo, sceneColor, sceneDepth, resolveFbo, HDR, samples;
 const triangle = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
@@ -528,11 +446,6 @@ const blur = (from, to, radius, via = "spare") => {   // soft copy, made at a th
 
 /* ---------- The anemones ----------
    Each is a dome of arms that point outward. They grow along the bottom edge and up both sides. */
-const armShape = () => {
-  const ring = [], idx = [], rings = [0, .12, .25, .38, .5, .62, .73, .83, .91, .96, 1, 1.25, 1.5, 1.75, 2], n = 10;
-  rings.forEach((t, i) => { for (let j = 0; j <= n; j++) { ring.push(t, j / n); if (i < rings.length - 1 && j < n) { const k = i * (n + 1) + j; idx.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } } });
-  return { ring: new Float32Array(ring), idx: new Uint16Array(idx) };
-};
 const plant = () => {
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -547,13 +460,13 @@ const plant = () => {
       const p = [x + d[0] * r, y + d[1] * r, z + d[2] * r];
       if (group === "mid" && Math.abs(p[2]) < L * .06) p[2] = Math.sign(p[2] || 1) * L * .06;
       const g = group === "mid" ? (p[2] < 0 ? "back" : "front") : group;
-      groups[g].push(...p, l, ...d, thick * (.80 + .45 * rnd()), rnd() * 6.28, Math.min(1, Math.max(0, hue + (rnd() - .5) * .30)), (rnd() - .5) * .5, (rnd() - .5) * .3);
+      groups[g].push(...p, l, ...d, thick * (.80 + .45 * rnd()), rnd() * 6.28, Math.min(1.5, Math.max(0, hue + (rnd() - .5) * .30)), (rnd() - .5) * .5, (rnd() - .5) * .3);
     }
   };
   dome("mid", -hw * 1.02, -hh - L * .06, -L * .06, L * .40 * k, L * .36, 170, L * .0165, .06);
   dome("mid", hw * 1.04, -hh - L * .04, -L * .04, L * .44 * k, L * .37, 185, L * .0165, .72);
   dome("mid", -hw * .50, -hh - L * .25, L * .02, L * .27, L * .25, 115, L * .0140, .30);
-  dome("mid", hw * .42, -hh - L * .27, -L * .02, L * .30, L * .25, 120, L * .0140, .95);
+  dome("mid", hw * .42, -hh - L * .27, -L * .02, L * .30, L * .25, 120, L * .0140, 1.34);
   dome("mid", -hw * .04, -hh - L * .26, L * .10, L * .22, L * .23, 90, L * .0130, .50);
   dome("far", -hw * 1.05, -hh * 1.05, -L * 1.5, L * .75, L * .50, 110, L * .023, .15);
   dome("far", hw * 1.25, -hh * 1.0, -L * 1.5, L * .85, L * .52, 120, L * .023, .55);
@@ -622,12 +535,13 @@ const draw = time => {
   // light seen as a camera, for the shadows the fish throws on itself
   const l = unit([-.40, .80, .62]), lx = unit(cross([0, 0, 1], l)), ly = cross(l, lx), mid = pts[64], R = L * .72;
   const light = [lx[0] / R, ly[0] / R, -l[0] / R, 0, lx[1] / R, ly[1] / R, -l[1] / R, 0, lx[2] / R, ly[2] / R, -l[2] / R, 0, -dot(lx, mid) / R, -dot(ly, mid) / R, dot(l, mid) / R, 1];
-  const slant = [.17, -.34], trail = [];
+  const slant = [.17, -.34], trail = [], wake_ = [];
+  for (let i = 0; i < 16; i++) wake_.push(...along(s + L * (.30 - i * .19)), (1 - i / 16) ** .8);
   for (const u of [.92, .62, .32, .02]) { const i = Math.round((u * .8 + .1) * 127) * 4; trail.push(spineData[i], spineData[i + 1], spineData[i + 2], 1); }
   for (let k = 0; k < 6; k++) trail.push(...along(s - L * (.75 + k * .27)), .85 * .72 ** k);
   const set = {
     spine: T.spine, skin: T.skin, fins: T.fins, depth: T.depth, words: T.words, text: T.text, fishNear: T.near, scene: T.scene, fore: T.fore, bloom: T.b0,
-    size: L, beat, row: time * 11.5, spread: .80 - .30 * burst, cam: [W, H, L * 2.9], light, slant, time, trail, px: dpr, dim: 1
+    size: L, beat, row: time * 11.5, spread: .80 - .30 * burst, cam: [W, H, L * 2.9], light, slant, time, trail, wake: wake_, px: dpr, dim: 1
   };
   const all = () => { gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0); };
 

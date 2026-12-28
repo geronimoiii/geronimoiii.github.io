@@ -1,10 +1,13 @@
-/* Colors: --sea and --fish come from the opening and the logo. */
-:root{color-scheme:light;--sea:#030a24;--fish:#f5643d;--white:#fff;--gut:clamp(18px,4vw,56px)}
+/* --sea is the dark water, --orange is the clownfish. */
+:root{color-scheme:dark;--sea:#030a24;--orange:#ff8a35;--white:#fff;--soft:#c3d1f2;--gut:clamp(18px,4vw,56px)}
 *{box-sizing:border-box;min-width:0}
-html{background:var(--sea)}
+html{background:var(--sea);scrollbar-gutter:stable;scrollbar-color:#2a3d78 var(--sea);scroll-behavior:smooth}
+html.held{overflow:hidden}
+::selection{background:var(--orange);color:var(--sea)}
 body{margin:0;background:var(--sea);color:var(--white);font:17px/1.55 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
-h1,p{margin:0}
-:focus-visible{outline:3px solid var(--white);outline-offset:4px}
+h1,h2,h3,p,ol,dl,dd{margin:0;padding:0}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 .hero{position:relative;overflow:hidden;height:100vh;height:100svh;min-height:360px;display:grid;place-items:center}
@@ -12,7 +15,7 @@ h1,p{margin:0}
 .poster.drawn{color:transparent}
 #sea{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .home{position:absolute;left:var(--gut);top:20px;display:grid;place-items:center;min-height:44px}
-.home svg{display:block;height:42px;width:auto;fill:var(--fish)}
+.home svg{display:block;height:42px;width:auto;fill:var(--orange)}
 .who{position:absolute;right:var(--gut);top:22px;max-width:calc(100% - 2*var(--gut) - 92px);font-size:17px;line-height:1.35;text-align:right;text-wrap:balance}
 .who span{display:block}
 .pause{position:absolute;right:var(--gut);bottom:20px;font:inherit;font-weight:500;color:var(--white);background:#030a24cc;border:0;border-radius:22px;padding:0 20px;min-height:44px;cursor:pointer}
@@ -27,3 +30,86 @@ h1,p{margin:0}
   .poster div:last-child span:first-child{left:-.019em}
   .who{font-size:min(15px,3.7vw)}
 }
+
+/* The page sinks into deeper water as it scrolls. */
+.hero::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,var(--sea) 92%);opacity:var(--dive,0);pointer-events:none}
+.down,.view,.close{display:inline-grid;place-items:center;min-height:48px;padding:0 24px;border:0;border-radius:24px;background:var(--orange);color:var(--sea);font-weight:700;text-decoration:none;box-shadow:0 0 28px #ff7a2055;transition:background .2s,box-shadow .2s}
+.down:hover,.view:hover,.close:hover{background:#ffa45e;box-shadow:0 0 40px #ff7a2099}
+.down{position:absolute;left:50%;bottom:20px;translate:-50% 0;z-index:1}
+
+.works{position:relative;height:100vh;height:100svh;min-height:360px;overflow:hidden}
+#ring{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab;display:none}
+#ring.held{cursor:grabbing}
+.drawn #ring{display:block}
+.head{text-shadow:0 0 14px #030a24,0 0 6px #030a24;position:absolute;inset:24px var(--gut) auto;display:flex;justify-content:space-between;align-items:baseline;pointer-events:none}
+.head h2{font-size:28px;line-height:1.1;font-weight:700}
+.count{color:var(--orange);font-weight:500;font-variant-numeric:tabular-nums}
+.front{position:absolute;left:var(--gut);bottom:36px;width:min(37vw,720px);pointer-events:none}
+.front h3{font-weight:700;line-height:1;letter-spacing:-.015em;text-wrap:balance;text-shadow:0 2px 24px #030a24,0 0 60px #030a24}
+.front p{margin:14px 0 22px;color:var(--soft);text-shadow:0 1px 12px #030a24}
+.front h3,.front p{transition:opacity .45s,filter .45s,translate .6s cubic-bezier(.2,.7,.2,1)}
+.front.away h3,.front.away p{opacity:0;filter:blur(10px);translate:0 14px;transition-duration:.24s}
+.view{pointer-events:auto}
+.works>*{transition:opacity .4s,visibility .4s}
+.held .drawn>:not(#ring,.list){opacity:0;visibility:hidden}
+.steer{display:flex;gap:10px}
+.works>.steer{position:absolute;right:var(--gut);bottom:36px}
+.steer button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:2px solid var(--orange);border-radius:50%;background:#030a24b3;color:var(--orange);transition:background .2s,color .2s}
+.steer button:hover{background:var(--orange);color:var(--sea)}
+.steer svg{width:24px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+#hold .playing,#hold.off .pausing{display:none}
+#hold.off .playing{display:inline}
+
+/* Without the ring, the works are a plain list of pictures. */
+.list{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:32px 24px;padding:88px var(--gut) 56px}
+.list button{display:grid;gap:4px;width:100%;padding:0;border:0;background:none;text-align:left}
+.list img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:14px;margin-bottom:8px}
+.list strong{font-size:20px;line-height:1.25}
+.list span{color:var(--soft)}
+.works:not(.drawn,.waiting){height:auto}
+.waiting>*{visibility:hidden}
+.works:not(.drawn) :is(.front,.steer,.count),.drawn .list{display:none}
+
+/* An opened work. The ring's canvas shows through behind it. */
+.detail{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;padding:88px var(--gut) 40px;background:none;color:var(--white);grid-template-columns:minmax(0,1.62fr) minmax(300px,1fr);gap:clamp(28px,4vw,64px);overflow:hidden}
+.detail[open]{display:grid}
+.detail::backdrop{background:none}
+body:not(:has(.drawn)) .detail{background:var(--sea)}
+.slot{display:grid;place-items:center;min-height:0;overflow:hidden}
+.slot img{display:block;border-radius:clamp(8px,1.3vw,18px);opacity:0}
+.slot img.in{opacity:1;transition:opacity .3s}
+.story{align-self:center;max-height:100%;overflow-y:auto;overscroll-behavior:contain;padding:4px;scrollbar-width:thin}
+.story h2{font-weight:700;line-height:1.02;letter-spacing:-.012em;text-wrap:balance}
+.story .text{margin-top:20px;max-width:56ch;color:#e2e9fb}
+.facts{display:grid;margin-top:24px}
+.facts div{display:flex;justify-content:space-between;gap:24px;padding:10px 0;border-top:1px solid #ffffff2b}
+.facts dt{color:var(--orange);font-weight:500}
+.facts dd{text-align:right}
+.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}
+.thumbs button{width:84px;height:60px;padding:0;border:0;border-radius:10px;overflow:hidden;background:none;opacity:.62;transition:opacity .2s}
+.thumbs button:hover,.thumbs [aria-current]{opacity:1}
+.thumbs [aria-current]{box-shadow:0 0 0 3px var(--orange)}
+.thumbs img{display:block;width:100%;height:100%;object-fit:cover}
+.close{position:absolute;right:var(--gut);top:20px}
+.detail .story>*,.detail .close{opacity:0}
+.detail.in .story>*,.detail.in .close{animation:surface .7s cubic-bezier(.2,.7,.2,1) both}
+.detail.in .story>:nth-child(1){animation-delay:.34s}.detail.in .story>:nth-child(2){animation-delay:.42s}.detail.in .story>:nth-child(3){animation-delay:.50s}.detail.in .story>:nth-child(4){animation-delay:.58s}.detail.in .story>:nth-child(5){animation-delay:.64s}
+@keyframes surface{from{opacity:0;filter:blur(8px);translate:0 22px}to{opacity:1;filter:none;translate:0 0}}
+
+@media(min-aspect-ratio:9/10) and (max-height:499px){
+  .head{top:14px}.head h2{font-size:22px}
+  .front{bottom:14px}.front p{margin:4px 0 8px}
+  .works>.steer{bottom:14px}
+  .detail{padding-block:16px;gap:28px}.close{top:14px}.story{padding-top:56px}
+}
+@media(max-aspect-ratio:9/10){
+  .front{width:auto;right:var(--gut);bottom:96px}
+  .front p{margin:10px 0 0}
+  .view{position:absolute;left:0;bottom:-72px}
+  .works>.steer{bottom:24px;gap:8px}
+  .head{top:20px}
+  .detail{grid-template:minmax(0,43fr) minmax(0,57fr)/minmax(0,1fr);gap:18px;padding:80px var(--gut) 0}
+  .story{align-self:start;padding-bottom:32px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
+@media(max-width:379px){.view{padding:0 16px}.steer{gap:6px}}
