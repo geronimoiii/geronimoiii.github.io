@@ -118,5 +118,24 @@ const armShape = () => {
   rings.forEach((t, i) => { for (let j = 0; j <= n; j++) { ring.push(t, j / n); if (i < rings.length - 1 && j < n) { const k = i * (n + 1) + j; idx.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } } });
   return { ring: new Float32Array(ring), idx: new Uint16Array(idx) };
 };
-return { NOISE, CAUSTIC, QUAD, BLUR, COPY, ARM_V, ARM_F, DOWN, UP, program, texture, armShape };
+/* Keeps a scene smooth on slower devices by drawing it with fewer pixels. Some phones hold every page at 30 frames a second, to save
+   power for instance. Fewer pixels can't help there, so if a step down brings no gain it is taken back. scale is the size to draw at. */
+const pacer = (least = .5) => {
+  let sum = 0, n = 0, before = 0, from = 1, settled = false;
+  const me = {
+    scale: 1,
+    rest: () => { sum = n = 0; },
+    frame: gone => {                           // true when the size to draw at has changed
+      if (settled || gone > 250) return false;
+      if (++n > 12) sum += gone;               // the first frames after a change are always slow
+      if (n < 52) return false;
+      const now = sum / (n - 12); me.rest();
+      if (before && now > before * .88) { me.scale = from; settled = true; return true; }
+      if (now < 27 || me.scale <= least) { before = 0; return false; }
+      before = now; from = me.scale; me.scale = Math.max(least, me.scale * .7); return true;
+    }
+  };
+  return me;
+};
+return { pacer, NOISE, CAUSTIC, QUAD, BLUR, COPY, ARM_V, ARM_F, DOWN, UP, program, texture, armShape };
 })();

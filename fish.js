@@ -90,10 +90,11 @@ const setup = () => {
 };
 
 /* ---------- Size, letters and path ---------- */
-let W, H, dpr, L, path, perimeter, small, midY, quality = 1, levels, reef;
+const pace = Water.pacer();
+let W, H, dpr, L, path, perimeter, small, midY, levels, reef;
 const layout = () => {
   const r = hero.getBoundingClientRect();
-  W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2) * quality;
+  W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2) * pace.scale;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   small = [Math.ceil(W / 3), Math.ceil(H / 3)];
 
@@ -288,14 +289,13 @@ const draw = time => {
 };
 
 /* ---------- Swimming ---------- */
-let time = LAP * (still ? .97 : .60), last = 0, playing = !still, visible = true, raf = 0, slow = 16, frames = 0;
+let time = LAP * (still ? .97 : .60), last = 0, playing = !still, visible = true, raf = 0;
 const tick = now => {
   raf = 0;
   if (!playing || !visible) return;
   const gone = now - last; last = now;
   time += Math.min(.05, Math.max(0, gone) / 1000);
-  slow = slow * .97 + Math.min(gone, 120) * .03;   // on a slower computer, draw with fewer pixels
-  if (++frames > 40 && slow > 27 && quality > .5) { quality *= .8; frames = 0; slow = 16; layout(); }
+  if (scrollY > 4) pace.rest(); else if (pace.frame(gone)) layout();   // while the works are in view too, the time says nothing about this scene
   draw(time);
   raf = requestAnimationFrame(tick);
 };

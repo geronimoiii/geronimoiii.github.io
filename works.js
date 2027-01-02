@@ -297,9 +297,10 @@ const ring = () => {
   const cover = async c => { try { c.now = await load(PROJECTS[c.k].images[0][0]); return true; } catch (e) { console.error("A picture is missing:", e.message); } };
 
   /* ---------- Size ---------- */
-  let W, H, U, D, dpr, quality = 1, full, levels, tall, shut, wideView, color, depth, stops;
+  const speedy = Water.pacer(.55);
+  let W, H, U, D, dpr, full, levels, tall, shut, wideView, color, depth, stops;
   const layout = () => {
-    W = canvas.clientWidth; H = canvas.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2) * quality; tall = W < H * .9;
+    W = canvas.clientWidth; H = canvas.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2) * speedy.scale; tall = W < H * .9;
     full = [canvas.width = Math.max(2, Math.round(W * dpr)), canvas.height = Math.max(2, Math.round(H * dpr))];
     U = tall ? Math.min(W * 1.75, H * .95) : Math.min(W, H * 1.75); D = U * 1.25;
     // Two views of the chest: closed and near, then open and further away. x and y (from the middle of the screen), width, distance, turn, tilt.
@@ -469,7 +470,7 @@ const ring = () => {
   };
 
   /* ---------- Movement ---------- */
-  let playing = !still, touched = false, visible = false, wait = 0, raf = 0, last = 0, slow = 16, frames = 0, dragging = null;
+  let playing = !still, touched = false, visible = false, wait = 0, raf = 0, last = 0, dragging = null;
   const release_ = (at, size, much) => { burst.splice(0, 3, ...at); burstAge = 0; puff = size; rich = much; };
   const step = dt => {
     if (playing) time += dt;
@@ -499,8 +500,7 @@ const ring = () => {
   const tick = now => {
     raf = 0; if (!visible) return;
     const gone = now - last; last = now;
-    slow = slow * .97 + Math.min(gone, 120) * .03;
-    if (++frames > 40 && slow > 27 && quality > .55 && (since < 0 || since > DONE)) { quality *= .8; frames = 0; slow = 16; layout(); }
+    if (hero.getBoundingClientRect().bottom > 4 || since >= 0 && since < DONE) speedy.rest(); else if (speedy.frame(gone)) layout();   // measured only while nothing else is drawn
     step(clamp(gone / 1000, 0, .08)); draw(); raf = requestAnimationFrame(tick);
   };
   const wake = () => { if (!raf && visible) { last = performance.now(); raf = requestAnimationFrame(tick); } };
