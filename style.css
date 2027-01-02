@@ -1,5 +1,6 @@
 /* --sea is the dark water, --orange is the clownfish. */
-:root{color-scheme:dark;--sea:#030a24;--orange:#ff8a35;--white:#fff;--soft:#c3d1f2;--gut:clamp(18px,4vw,56px)}
+:root{color-scheme:dark;--sea:#030a24;--orange:#ff8a35;--white:#fff;--soft:#c3d1f2;--gut:clamp(18px,4vw,56px);--bar:0px}
+@supports(height:1svh){:root{--bar:calc(100lvh - 100svh)}}   /* the strip a phone's browser bar can cover */
 *{box-sizing:border-box;min-width:0}
 html{background:var(--sea);scrollbar-gutter:stable;scrollbar-color:#2a3d78 var(--sea);scroll-behavior:smooth}
 html.held{overflow:hidden}
@@ -10,7 +11,17 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--orange);outline-offset:4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
-.hero{position:relative;overflow:hidden;height:100vh;height:100svh;min-height:360px;display:grid;place-items:center}
+/* The name and the works share the screen: both stay put while the page scrolls by, and dive.js moves the camera. */
+.dive{position:relative;height:calc(140vh + max(100vh,360px));height:calc(140svh + max(100lvh,360px));overflow-x:clip}
+.stop{position:absolute;left:0;top:140vh;top:140svh;width:1px;height:1px}
+.hero,.works{position:sticky;top:0;height:100vh;height:100lvh;min-height:360px;overflow:hidden}
+.hero{display:grid;place-items:center;padding-bottom:var(--bar);transform-origin:50% 0}
+.dive>.works{margin-top:-100vh;margin-top:-100lvh;z-index:1}
+.dive:not(.loose,.arrived)>.works{pointer-events:none}
+.dive:not(.loose,.arrived)>.works>:not(#ring){opacity:0;visibility:hidden}
+.hero>:is(a,p,button){opacity:calc(1 - var(--dive,0)*9)}
+.hero.under>:is(a,p,button){visibility:hidden}
+.loose{height:auto}.loose>.stop{top:100vh;top:100svh}.loose>.hero{position:relative;height:100vh;height:100svh;padding-bottom:0}.loose>.works{position:relative;margin-top:0}
 .poster{margin-bottom:9svh;text-align:center;font-weight:700;line-height:.86;font-size:min(13.4vw,32svh);white-space:nowrap;user-select:none}
 .poster.drawn{color:transparent}
 #sea{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -18,7 +29,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .home svg{display:block;height:42px;width:auto;fill:var(--orange)}
 .who{position:absolute;right:var(--gut);top:22px;max-width:calc(100% - 2*var(--gut) - 92px);font-size:17px;line-height:1.35;text-align:right;text-wrap:balance}
 .who span{display:block}
-.pause{position:absolute;right:var(--gut);bottom:20px;font:inherit;font-weight:500;color:var(--white);background:#030a24cc;border:0;border-radius:22px;padding:0 20px;min-height:44px;cursor:pointer}
+.pause{position:absolute;right:var(--gut);bottom:calc(20px + var(--bar));font:inherit;font-weight:500;color:var(--white);background:#030a24cc;border:0;border-radius:22px;padding:0 20px;min-height:44px;cursor:pointer}
 .pause:hover{background:#0b1f5c}
 .pause[hidden]{display:none}
 /* On phones the name stacks. GERO and NIMO are sized, and nudged, so their edges line up with PABLO's. */
@@ -31,20 +42,17 @@ button{font:inherit;color:inherit;cursor:pointer}
   .who{font-size:min(15px,3.7vw)}
 }
 
-/* The page sinks into deeper water as it scrolls. */
-.hero::after{content:"";position:absolute;inset:35% 0 0;background:linear-gradient(transparent,var(--sea) 92%);opacity:var(--dive,0);pointer-events:none}
 .down,.view,.close,.unlock{display:inline-grid;place-items:center;min-height:48px;padding:0 24px;border:0;border-radius:24px;background:var(--orange);color:var(--sea);font-weight:700;text-decoration:none;box-shadow:0 0 28px #ff7a2055;transition:background .2s,box-shadow .2s}
 .down:hover,.view:hover,.close:hover,.unlock:hover{background:#ffa45e;box-shadow:0 0 40px #ff7a2099}
-.down{position:absolute;left:50%;bottom:20px;translate:-50% 0;z-index:1}
+.down{position:absolute;left:50%;bottom:calc(20px + var(--bar));translate:-50% 0;z-index:1}
 
-.works{position:relative;height:100vh;height:100svh;min-height:360px;overflow:hidden}
 #ring{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab;display:none}
 #ring.held{cursor:grabbing}
 .drawn #ring{display:block}
 .head{text-shadow:0 0 14px #030a24,0 0 6px #030a24;position:absolute;inset:24px var(--gut) auto;display:flex;justify-content:space-between;align-items:baseline;pointer-events:none}
 .head h2{font-size:28px;line-height:1.1;font-weight:700}
 .count{color:var(--orange);font-weight:500;font-variant-numeric:tabular-nums}
-.front{position:absolute;left:var(--gut);bottom:36px;width:min(37vw,720px);pointer-events:none}
+.front{position:absolute;left:var(--gut);bottom:calc(36px + var(--bar));width:min(37vw,720px);pointer-events:none}
 .front{isolation:isolate}
 .front::before{content:"";position:absolute;z-index:-1;inset:-70px -90px -70px -140px;background:radial-gradient(closest-side,#030a24d9,#030a2499 55%,transparent)}
 .front h3{font-weight:700;line-height:1;letter-spacing:-.015em;text-wrap:balance}
@@ -55,12 +63,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .works>*{transition:opacity .4s,visibility .4s}
 .held .drawn>:not(#ring,.list){opacity:0;visibility:hidden}
 /* While the chest is closed there is only the chest, and the button that opens it. */
-.unlock{position:absolute;left:50%;bottom:36px;translate:-50% 0}
+.unlock{position:absolute;left:50%;bottom:calc(36px + var(--bar));translate:-50% 0}
 .unlock[hidden]{display:none}
 .sealed .steer [data-turn]{display:none}
 .sealed :is(.front,.count),.opening :is(.unlock,.steer){opacity:0;visibility:hidden}
 .steer{display:flex;gap:10px}
-.works>.steer{position:absolute;right:var(--gut);bottom:36px}
+.works>.steer{position:absolute;right:var(--gut);bottom:calc(36px + var(--bar))}
 .steer button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:2px solid var(--orange);border-radius:50%;background:#030a24b3;color:var(--orange);transition:background .2s,color .2s}
 .steer button:hover{background:var(--orange);color:var(--sea)}
 .steer svg{width:24px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
@@ -105,16 +113,16 @@ body:not(:has(.drawn)) .detail{background:var(--sea)}
 
 @media(min-aspect-ratio:9/10) and (max-height:499px){
   .head{top:14px}.head h2{font-size:22px}
-  .front{bottom:14px}.front p{margin:4px 0 8px}
-  .works>.steer,.unlock{bottom:14px}
+  .front{bottom:calc(14px + var(--bar))}.front p{margin:4px 0 8px}
+  .works>.steer,.unlock{bottom:calc(14px + var(--bar))}
   .detail{padding-block:16px;gap:28px}.close{top:14px}.story{padding-top:56px}
 }
 @media(max-aspect-ratio:9/10){
-  .front{width:auto;right:var(--gut);bottom:96px}
+  .front{width:auto;right:var(--gut);bottom:calc(96px + var(--bar))}
   .front p{margin:10px 0 0}
   .view{position:absolute;left:0;bottom:-72px}
-  .works>.steer{bottom:24px;gap:8px}
-  .unlock{bottom:24px}
+  .works>.steer{bottom:calc(24px + var(--bar));gap:8px}
+  .unlock{bottom:calc(24px + var(--bar))}
   .head{top:20px}
   .detail{grid-template:minmax(0,43fr) minmax(0,57fr)/minmax(0,1fr);gap:18px;padding:80px var(--gut) 0}
   .story{align-self:start;padding-bottom:32px}

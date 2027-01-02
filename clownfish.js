@@ -136,7 +136,7 @@ precision highp float; precision highp sampler2DArray; precision highp sampler2D
 in vec3 vp, vn; in vec4 vi, vl; out vec4 o;
 uniform sampler2D skin; uniform sampler2DArray fins; uniform float size, time; uniform vec3 cam;
 #ifdef OPENING
-uniform sampler2D words; uniform sampler2DShadow depth; uniform float half_; uniform vec2 slant;
+uniform sampler2D words; uniform sampler2DShadow depth; uniform float half_; uniform vec2 slant, frame;   // frame: how far the name is lifted and enlarged
 #else
 uniform vec3 lamp; uniform float glow, reach, haze, seen;       // the light in the chest, and the water in between
 #endif
@@ -177,7 +177,7 @@ void main(){
   float nl=dot(M,L), sh=1., shade=0.;
 #ifdef OPENING
   sh=mix(.22,1.,lit(N));
-  shade=textureLod(words,(vp.xy+slant*vp.z)/cam.xy+.5,0.).r*step(vp.z,0.);   // the letters shade what swims behind them
+  shade=textureLod(words,(vp.xy+slant*vp.z-vec2(0.,frame.x))/frame.y/cam.xy+.5,0.).r*step(vp.z,0.);   // the letters shade what swims behind them
   sh*=1.-.62*shade;
 #endif
   // skin lets a little light through, so its shadow edge is soft and warm
@@ -275,6 +275,34 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 
+// Bends the fish along its path. at(d) is the point d ahead of its middle; L is its length.
+const bend = (at, L, time, beat, power, lean = .22, even = 0) => {
+  const spine = new Float32Array(129 * 3 * 4), pts = [], up0 = unit([.03 * Math.sin(time * 1.3), 1, lean]), bob = L * .012 * Math.sin(time * 2.3);
+  for (let i = -1; i <= 129; i++) {
+    const u = (i / 127 - .1) / .8, d = (u - .55) * L, p = at(d), q = at(d + L * .012);
+    const t = unit(q.map((n, k) => n - p[k])), side = unit(cross(t, up0));
+    const sway = L * power * (.012 + .012 * Math.max(0, u - .7) / .3 + .078 * Math.max(0, .82 - u) ** 1.7) * Math.sin(beat + u * 4.6);
+    pts.push(p.map((n, k) => n + side[k] * sway));
+  }
+  let zMin = 1e9, zMax = -1e9, flank = null;
+  if (even > .001) {                           // in a tight turn on a steep way, the roll is spread along the body so that it never creases
+    const raw = Array.from({ length: 129 }, (_, i) => cross(unit(pts[i + 2].map((n, k) => n - pts[i][k])), up0)); flank = raw;
+    for (let pass = 0; pass < 2; pass++) { const sum = [[0, 0, 0]]; for (const v of flank) { const s = sum[sum.length - 1]; sum.push([s[0] + v[0], s[1] + v[1], s[2] + v[2]]); } flank = flank.map((_, i) => { const a = Math.max(0, i - 18), b = Math.min(129, i + 19); return sum[b].map((n, k) => (n - sum[a][k]) / (b - a)); }); }
+    flank = flank.map((v, i) => v.map((n, k) => raw[i][k] + (n - raw[i][k]) * even));
+  }
+  for (let i = 0; i <= 128; i++) {
+    const A = pts[i], B = pts[i + 2], t = unit(B.map((n, k) => n - A[k])), u = (i / 127 - .1) / .8;
+    let side = unit(cross(t, up0)); if (flank) { const f = flank[i], d = dot(f, t); side = unit(f.map((n, k) => n - t[k] * d)); }
+    const up = cross(side, t);
+    const roll = .10 * Math.sin(beat * .5 + u * 1.5), c = Math.cos(roll), n = Math.sin(roll), P = pts[i + 1];
+    spine.set([P[0], P[1] + bob, P[2], 0], i * 4);
+    spine.set([...up.map((v, k) => v * c + side[k] * n), 0], (129 + i) * 4);
+    spine.set([...side.map((v, k) => v * c - up[k] * n), 0], (258 + i) * 4);
+    if (u > -.05 && u < 1.05) { zMin = Math.min(zMin, P[2] - L * .22); zMax = Math.max(zMax, P[2] + L * .22); }
+  }
+  return { spine, middle: pts[64], zMin, zMax };
+};
+
 /* A fish drawn with the given WebGL context. T names the texture slots for its skin, fins and spine. */
 const make = (gl, T, { detail = 1, paint = 1024, opening = false } = {}) => {
   const { verts, ranges, index, solid } = build(detail), as = src => opening ? src.replace("#version 300 es", "$&\n#define OPENING") : src;
@@ -302,28 +330,6 @@ const make = (gl, T, { detail = 1, paint = 1024, opening = false } = {}) => {
   }
   tex.spine = Water.texture(gl, T.spine, gl.TEXTURE_2D, gl.NEAREST); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 129, 3);
 
-  const spine = new Float32Array(129 * 3 * 4);
-  // Bends the fish along its path. at(d) is the point d ahead of its middle; L is its length.
-  const bend = (at, L, time, beat, power, steady = 1) => {
-    const pts = [], up0 = unit([.03 * Math.sin(time * 1.3), 1, .22]), bob = steady * L * .012 * Math.sin(time * 2.3);
-    for (let i = -1; i <= 129; i++) {
-      const u = (i / 127 - .1) / .8, d = (u - .55) * L, p = at(d), q = at(d + L * .012);
-      const t = unit(q.map((n, k) => n - p[k])), side = unit(cross(t, up0));
-      const sway = L * power * (.012 + .012 * Math.max(0, u - .7) / .3 + .078 * Math.max(0, .82 - u) ** 1.7) * Math.sin(beat + u * 4.6);
-      pts.push(p.map((n, k) => n + side[k] * sway));
-    }
-    let zMin = 1e9, zMax = -1e9;
-    for (let i = 0; i <= 128; i++) {
-      const A = pts[i], B = pts[i + 2], t = unit(B.map((n, k) => n - A[k])), u = (i / 127 - .1) / .8;
-      let side = unit(cross(t, up0)), up = cross(side, t);
-      const roll = .10 * Math.sin(beat * .5 + u * 1.5), c = Math.cos(roll), n = Math.sin(roll), P = pts[i + 1];
-      spine.set([P[0], P[1] + bob, P[2], 0], i * 4);
-      spine.set([...up.map((v, k) => v * c + side[k] * n), 0], (129 + i) * 4);
-      spine.set([...side.map((v, k) => v * c - up[k] * n), 0], (258 + i) * 4);
-      if (u > -.05 && u < 1.05) { zMin = Math.min(zMin, P[2] - L * .22); zMax = Math.max(zMax, P[2] + L * .22); }
-    }
-    return { spine: spine.slice(), middle: pts[64], zMin, zMax };
-  };
   const load = data => { gl.activeTexture(gl.TEXTURE0 + T.spine); gl.bindTexture(gl.TEXTURE_2D, tex.spine); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 129, 3, gl.RGBA, gl.FLOAT, data); };
   const whole = () => { gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0); };
   const draw = (set, data, L) => {             // the body first, then the fins from back to front
@@ -331,7 +337,7 @@ const make = (gl, T, { detail = 1, paint = 1024, opening = false } = {}) => {
     programs.fish(set); gl.bindVertexArray(vao);
     for (const { from, count } of [...ranges.slice(0, solid), ...ranges.slice(solid).sort((p, q) => depthOf(p) - depthOf(q))]) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, from * 2);
   };
-  return { bend, load, draw, shadow: set => { programs.depth(set); whole(); }, flat: set => { programs.flat(set); whole(); } };
+  return { load, draw, shadow: set => { programs.depth(set); whole(); }, flat: set => { programs.flat(set); whole(); } };
 };
-return { make, unit, cross, dot };
+return { make, bend, unit, cross, dot };
 })();

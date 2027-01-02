@@ -1,11 +1,9 @@
-/* The clownfish in the opening. Its shape, skin and movement are all made here, in WebGL.
-   It swims one loop in front of the name, turns beyond the last letter, and comes back behind it.
+/* The opening: the name, and the loop the clownfish swims around it, in front of it and then behind. The fish itself is moved by dive.js.
    Around it is dark water with glowing anemones and plankton, which light up where the fish passes. */
 {
 const hero = document.querySelector(".hero"), poster = document.querySelector(".poster"), canvas = document.querySelector("#sea");
 const button = document.querySelector("#pause");
 const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
-const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const LAP = 9.5;                               // seconds for one loop
 const { NOISE, QUAD, BLUR, COPY, ARM_V, ARM_F, DOWN, UP, armShape } = Water;
 const { unit, cross, dot } = Clownfish;
@@ -93,6 +91,7 @@ const setup = () => {
 const pace = Water.pacer();
 let W, H, dpr, L, path, perimeter, small, midY, levels, reef;
 const layout = () => {
+  const moved = hero.style.transform; hero.style.transform = "none";        // measured as if we were still at the top
   const r = hero.getBoundingClientRect();
   W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2) * pace.scale;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -115,6 +114,7 @@ const layout = () => {
     top = Math.min(top, base - font * .7); bottom = Math.max(bottom, base);
     left = Math.min(left, b.left - r.left); right = Math.max(right, b.right - r.left);
   }
+  hero.style.transform = moved;
   const fresh = (k, format, [w, h]) => {
     if (tex[k]) gl.deleteTexture(tex[k]);
     tex[k] = texture(T[k], gl.TEXTURE_2D);
@@ -162,6 +162,8 @@ const layout = () => {
     if (q) perimeter += Math.hypot(p[0] - q.p[0], p[1] - q.p[1], p[2] - q.p[2]);
     path.push({ p, s: perimeter });
   }
+  // what dive.js needs to know; entry is the part of the loop, in front and to the left, where the fish comes back in
+  Dive.name = { along, perimeter, L, entry: path[Math.round(N * .885)].s / perimeter, bottom: H / 2 - bottom };
 };
 const blur = (from, to, radius, via = "spare") => {   // soft copy, made at a third of the size
   use.blur({ map: T[from], step_: [radius / 4.4 / W, 0] }); into(tex[via], ...small); triangle();
@@ -226,31 +228,30 @@ const along = s => {
   return A.p.map((n, i) => n + (B.p[i] - n) * t);
 };
 /* ---------- One frame ---------- */
-const draw = time => {
-  // Clownfish swim in bursts: a few strong beats, then a short glide.
-  const burst = .5 + .5 * Math.sin(time * 1.9), s = perimeter * (time / LAP) - L * .10 * Math.cos(time * 1.9);
-  const beat = time * 7.4 - 1.1 * Math.cos(time * 1.9), power = .55 + .75 * burst;
-  const { spine: spineData, middle: mid, zMin, zMax } = nimo.bend(d => along(s + d), L, time, beat, power);
-  nimo.load(spineData);
-
-  // light seen as a camera, for the shadows the fish throws on itself
-  const l = unit([-.40, .80, .62]), lx = unit(cross([0, 0, 1], l)), ly = cross(l, lx), R = L * .72;
-  const light = [lx[0] / R, ly[0] / R, -l[0] / R, 0, lx[1] / R, ly[1] / R, -l[1] / R, 0, lx[2] / R, ly[2] / R, -l[2] / R, 0, -dot(lx, mid) / R, -dot(ly, mid) / R, dot(l, mid) / R, 1];
-  const slant = [.17, -.34], trail = [], wake_ = [];
-  for (let i = 0; i < 8; i++) wake_.push(...along(s + L * (.32 - i * .17)), (1 - i / 8) ** 1.4);
-  for (const u of [.92, .62, .32, .02]) { const i = Math.round((u * .8 + .1) * 127) * 4; trail.push(spineData[i], spineData[i + 1], spineData[i + 2], 1); }
-  for (let k = 0; k < 6; k++) trail.push(...along(s - L * (.75 + k * .27)), .85 * .72 ** k);
-  const set = {
+const draw = () => {
+  const fish = Dive.fish("name"), { zoom, lift } = Dive, trail = [], wake_ = [];
+  const view = (w, h) => gl.viewport(...[(w - w / zoom) / 2, (h - h / zoom) / 2 - lift / zoom * h / H, w / zoom, h / zoom].map(Math.round));   // the fish is placed on the screen, not in the scene
+  const near = d => Dive.back(fish.at(d), fish.D);
+  for (let i = 0; i < 8; i++) wake_.push(...fish ? near(fish.L * (.32 - i * .17)) : [1e5, 1e5, 1e5], (1 - i / 8) ** 1.4);
+  for (const d of [.37, .07, -.23, -.53]) trail.push(...fish ? near(fish.L * d) : [1e5, 1e5, 1e5], 1);
+  for (let k = 0; k < 6; k++) trail.push(...fish ? near(-fish.L * (.75 + k * .27)) : [1e5, 1e5, 1e5], .85 * .72 ** k);
+  const slant = [.17, -.34], set = {
     spine: T.spine, skin: T.skin, fins: T.fins, depth: T.depth, words: T.words, text: T.text, fishNear: T.near, scene: T.scene, fore: T.fore, bloom: T.b0,
-    size: L, beat, row: time * 11.5, spread: .80 - .30 * burst, cam: [W, H, L * 2.9], light, slant, time, trail, stage: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], span: L, wake: wake_, px: dpr, dim: 1
+    size: L, cam: [W, H, L * 2.9], slant, time, trail, stage: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], span: L, wake: wake_, px: dpr, dim: 1
   };
+  let skin;
+  if (fish) {                                  // light seen as a camera, for the shadows the fish throws on itself
+    const l = unit([-.40, .80, .62]), lx = unit(cross([0, 0, 1], l)), ly = cross(l, lx), R = fish.L * .72, mid = fish.middle;
+    const light = [lx[0] / R, ly[0] / R, -l[0] / R, 0, lx[1] / R, ly[1] / R, -l[1] / R, 0, lx[2] / R, ly[2] / R, -l[2] / R, 0, -dot(lx, mid) / R, -dot(ly, mid) / R, dot(l, mid) / R, 1];
+    skin = { ...set, size: fish.L, cam: [W, H, fish.D], beat: fish.beat, row: fish.row, spread: fish.spread, light, frame: [lift, zoom] }; nimo.load(fish.spine);
+  }
 
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
   gl.bindFramebuffer(gl.FRAMEBUFFER, depthFbo); gl.viewport(0, 0, DEPTH, DEPTH); gl.clear(gl.DEPTH_BUFFER_BIT);
-  nimo.shadow(set);
+  if (fish) nimo.shadow(skin);
   gl.disable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
   into(tex.near, ...small); gl.clear(gl.COLOR_BUFFER_BIT);
-  nimo.flat({ ...set, plane: 0 });
+  view(...small); if (fish) nimo.flat({ ...skin, plane: 0 });
   blur("near", "near", L * .026);
 
   const arms = (g, dim = 1) => { gl.enable(gl.DEPTH_TEST); use.arm({ ...set, dim }); gl.bindVertexArray(reef[g].vao); gl.drawElementsInstanced(gl.TRIANGLES, reef.shape.idx.length, gl.UNSIGNED_SHORT, 0, reef[g].count); gl.disable(gl.DEPTH_TEST); };
@@ -265,12 +266,12 @@ const draw = time => {
   gl.clear(gl.DEPTH_BUFFER_BIT);
   use.copy({ map: T.back }); triangle();
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const fish = half_ => { gl.enable(gl.DEPTH_TEST); nimo.draw({ ...set, half_ }, spineData, L); gl.disable(gl.DEPTH_TEST); };
+  const part = half_ => { gl.enable(gl.DEPTH_TEST); view(canvas.width, canvas.height); nimo.draw({ ...skin, half_ }, fish.spine, fish.L); gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.DEPTH_TEST); };
   arms("back"); gl.enable(gl.BLEND);
-  if (zMin < 0) fish(-1);
+  if (fish?.zMin < 0) part(-1);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); use.letters(set); triangle(); gl.depthFunc(gl.LESS); gl.disable(gl.DEPTH_TEST);
   gl.disable(gl.BLEND); arms("front"); gl.enable(gl.BLEND);
-  if (zMax > 0) fish(1);
+  if (fish?.zMax > 0) part(1);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(false);
   use.dust(set); gl.bindVertexArray(reef.dust); gl.drawArrays(gl.POINTS, 0, 340);
   gl.depthMask(true); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
@@ -288,30 +289,28 @@ const draw = time => {
   use.finish(set); triangle();
 };
 
-/* ---------- Swimming ---------- */
-let time = LAP * (still ? .97 : .60), last = 0, playing = !still, visible = true, raf = 0;
-const tick = now => {
-  raf = 0;
-  if (!playing || !visible) return;
-  const gone = now - last; last = now;
-  time += Math.min(.05, Math.max(0, gone) / 1000);
-  if (scrollY > 4) pace.rest(); else if (pace.frame(gone)) layout();   // while the works are in view too, the time says nothing about this scene
-  draw(time);
-  raf = requestAnimationFrame(tick);
+/* ---------- Start ---------- */
+let time = LAP * .60, lost = false;            // the clock of the water around the name
+const label = () => { button.textContent = Dive.playing ? "Pause" : "Play"; button.setAttribute("aria-label", Dive.playing ? "Pause the fish" : "Let the fish swim"); };
+const scene = {
+  visible: () => !lost && Dive.p < .78 && hero.getBoundingClientRect().bottom > 0,     // further down the deeper water covers it
+  busy: () => Dive.playing || Dive.moving(),
+  label,
+  frame: dt => {
+    if (Dive.playing) time += Math.min(dt, .05);
+    if (Dive.p > .005) pace.rest(); else if (pace.frame(Dive.gone)) layout();      // on a slower computer, draw with fewer pixels; while the works are drawn too, the time says nothing
+    draw();
+  }
 };
-const wake = () => { if (!raf && playing && visible) { last = performance.now(); raf = requestAnimationFrame(tick); } };
-const label = () => { button.textContent = playing ? "Pause" : "Play"; button.setAttribute("aria-label", playing ? "Pause the fish" : "Let the fish swim"); };
-
 const start = async () => {
   try { await document.fonts.load('700 100px "Familjen Grotesk"', "GERONIMO"); } catch {}
-  setup(); layout(); draw(time);
+  setup(); layout(); draw();
   poster.classList.add("drawn");
   button.hidden = false; label();
-  button.addEventListener("click", () => { playing = !playing; label(); wake(); });
-  new ResizeObserver(() => { if (hero.offsetWidth) { layout(); draw(time); } }).observe(hero);
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }).observe(hero);
-  canvas.addEventListener("webglcontextlost", () => { playing = false; canvas.hidden = true; button.hidden = true; poster.classList.remove("drawn"); });
-  wake();
+  button.addEventListener("click", Dive.toggle);
+  new ResizeObserver(() => { if (hero.offsetWidth) { layout(); Dive.frame(0); Dive.wake(); } }).observe(hero);
+  canvas.addEventListener("webglcontextlost", () => { lost = true; canvas.hidden = true; button.hidden = true; poster.classList.remove("drawn"); });
+  Dive.add(scene);
 };
 // Without WebGL the name simply stays as plain text.
 if (gl) start().catch(e => { console.error("The fish could not be drawn:", e); canvas.hidden = true; });

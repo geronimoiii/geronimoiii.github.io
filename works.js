@@ -1,9 +1,9 @@
-/* The works: a treasure chest on the sea floor, circled by clownfish. Opened, it lets the works out: they spiral up from its light,
+/* The works: a treasure chest on the sea floor, circled by the clownfish that came down from the name. Opened, it lets the works out: they spiral up from its light,
    each one rising from the bottom to the front. Drag, swipe, use the arrow keys or the buttons to move them on. Tap a picture to open it.
-   The list itself is in projects.js, the chest in chest.js, the fish in clownfish.js. */
+   The list itself is in projects.js, the chest in chest.js. The fish is moved by dive.js. */
 {
 const $ = s => document.querySelector(s);
-const section = $("#works"), canvas = $("#ring"), front = $(".front"), nameEl = $(".front h3"), meta = $(".front p"), count = $(".count"), hero = $(".hero");
+const section = $(".works"), canvas = $("#ring"), front = $(".front"), nameEl = $(".front h3"), meta = $(".front p"), count = $(".count");
 const detail = $(".detail"), photo = $(".slot img"), story = $(".story"), bigTitle = $("#detail-title"), facts = $(".facts"), thumbs = $(".thumbs"), hold = $("#hold"), unlock = $(".unlock");
 const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const N = PROJECTS.length, M = N * Math.ceil(12 / N);   // a short list repeats, so the spiral is always full
@@ -31,8 +31,9 @@ const label = (k, now) => {
   front.classList.add("away"); swapTimer = setTimeout(write, 260);
 };
 const sizeTitle = () => fit(bigTitle, clamp(innerWidth * .040, 30, 60), 21, innerWidth < innerHeight * .9 ? 4 : 5);
+const inView = () => $("#works").offsetTop / 1.4;       // the height that shows even while a phone's browser bar is out; the scene itself reaches below it
 const setting = () => {                        // how the words under the front card are set, so the spiral can leave room for them
-  const w = section.clientWidth, h = section.clientHeight, phone = w < h * .9, low = !phone && h < 500;
+  const w = section.clientWidth, h = inView(), phone = w < h * .9, low = !phone && h < 500;
   return { phone, lines: phone ? 3 : low ? 2 : 3, max: phone ? clamp(h * .050, 32, 46) : low ? 30 : clamp(Math.min(w * .046, h * .072), 34, 76), under: phone ? 136 : low ? 104 : 148 };
 };
 const sizeName = () => { const s = setting(); fit(nameEl, s.max, 19, s.lines); };
@@ -72,7 +73,7 @@ const open = (slot, tap) => {
   const first = opened === null;
   opened = slot;
   if (first) {
-    section.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    if (scene && Dive.p < 1) Dive.go(1, .6);
     document.documentElement.classList.add("held");
     detail.showModal();
   }
@@ -108,7 +109,7 @@ $(".list").append(...PROJECTS.map((p, i) => {
 
 /* ---------- Shaders ---------- */
 const { NOISE, CAUSTIC, QUAD, COPY, ARM_V, ARM_F, DOWN, UP, armShape } = Water, { unit, cross, dot } = Clownfish;
-const DEEP = "vec3(.000057,.00080,.01346)";    // the page color, where this scene meets the one above
+const DEEP = "vec3(.000057,.00080,.01346)";    // the page color, behind the heading
 // The water, with sunlight falling through it, and the sand below.
 const SEA = `#version 300 es
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
@@ -144,7 +145,7 @@ void main(){
   if(land) c=mix(col,c,clamp(fog,0.,1.));
   vec2 w=(p-core.xy)/wide; float l=dot(w,w); c+=vec3(.150,.046,.0060)*exp(-l*1.7)*glow*(1.-.5*float(land))*dim+vec3(.0005,.0070,.038)*exp(-l*.35)*glow;
   c*=1.-.50*smoothstep(.42,1.05,length((uv-vec2(.5,.47))*vec2(1.45,1.15)));
-  c=mix(c,${DEEP},smoothstep(.84,1.,y)); o=vec4(c*mix(.34,1.,dim),1.); gl_FragDepth=land?clamp(.5-.25*vz/cam.z,0.,1.):1.;
+  c=mix(c,${DEEP},smoothstep(.84,1.,y)*.45); o=vec4(c*mix(.34,1.,dim),1.); gl_FragDepth=land?clamp(.5-.25*vz/cam.z,0.,1.):1.;
 }`;
 const CARD_V = `#version 300 es
 precision highp float; layout(location=0) in vec2 at;
@@ -207,7 +208,7 @@ void main(){
 }`;
 const BUBBLE_V = `#version 300 es
 precision highp float; layout(location=0) in vec4 seed;
-uniform vec3 cam, core, burst; uniform float size, time, px, age, rich, puff; out vec4 tone; out float big;
+uniform vec3 cam, core, burst; uniform float size, time, px, age, rich, puff, sink; out vec4 tone; out float big;
 void main(){
   bool pop=seed.w>.45; float s=seed.z*seed.z, speed=.045+.075*seed.z; vec3 p; float show=1.;
   if(pop){                                      // bubbles set free by the chest, or by a picture that is opened
@@ -215,7 +216,7 @@ void main(){
     p=burst+puff*vec3(cos(a)*(.10+.38*seed.y)*(.6+late*.45),.05*sin(a)+rise,.30+.25*sin(a*3.));
     show=smoothstep(0.,.10,late)*smoothstep(2.9,1.7,late)*step(fract(seed.x*13.7),.14+rich); s*=.60;
   } else {
-    float y=fract(seed.y+time*speed*.55); p=vec3((seed.x-.5)*cam.x*1.1,(y-.5)*cam.y*1.12,(seed.w*2.-.55)*size*1.1);
+    float y=fract(seed.y+time*speed*.55+sink*(.45+.9*seed.z)); p=vec3((seed.x-.5)*cam.x*1.1,(y-.5)*cam.y*1.12,(seed.w*2.-.55)*size*1.1);
     show=smoothstep(0.,.10,y)*smoothstep(1.,.88,y);
   }
   p.x+=size*.010*sin(time*(1.6+seed.x*2.)+seed.y*40.);
@@ -234,17 +235,19 @@ void main(){
   o=vec4(c*tone.w,0.);
 }`;
 const FINISH = `#version 300 es
-precision highp float; in vec2 uv; out vec4 o; uniform sampler2D scene, bloom;
+precision highp float; in vec2 uv; out vec4 o; uniform sampler2D scene, bloom; uniform float edge, feather, time;
 ${NOISE}
 void main(){
   vec3 c=texture(scene,uv).rgb+texture(bloom,uv).rgb*.55, over=max(c-1.,0.);
   c=min(c,1.)+min(dot(over,vec3(.40)),.75)*(1.-min(c,1.))*.85;      // very bright parts turn pale, everything else keeps its true color
-  o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2))+(hash(gl_FragCoord.xy)-.5)/200.,1.);
+  // on the way down this deeper water rises over the scene of the name, without an edge
+  float a=edge>1.05?1.:1.-smoothstep(edge,edge+feather,uv.y+.16*(fbm(vec2(uv.x*2.2,uv.y*1.4-time*.05))-.5)*smoothstep(0.,.3,edge+feather));
+  o=vec4((pow(clamp(c,0.,1.),vec3(1./2.2))+(hash(gl_FragCoord.xy)-.5)/200.)*a,a);
 }`;
 
 /* ---------- Drawing set-up ---------- */
 const ring = () => {
-  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: true, powerPreference: "high-performance" });
   if (!gl) return null;
   const program = (vs, fs) => Water.program(gl, vs, fs);
   const use = { sea: program(QUAD, SEA), card: program(CARD_V, CARD_F), arm: program(ARM_V, ARM_F), glow: program(QUAD, GLOW), bubble: program(BUBBLE_V, BUBBLE_F), down: program(QUAD, DOWN), up: program(QUAD, UP), finish: program(QUAD, FINISH) };
@@ -252,7 +255,7 @@ const ring = () => {
   const samples = Math.min(4, (gl.getInternalformatParameter(gl.RENDERBUFFER, HDR, gl.SAMPLES) || [])[0] || 0);
   const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
   const T = { map: 0, next: 1, scene: 2, b0: 3, b1: 4, b2: 5, b3: 6, stuff: 7, shade: 8, skin: 9, fins: 10, spine: 11 }, tex = {};
-  const chest = Chest.make(gl, T), nimo = Clownfish.make(gl, T, { detail: .62, paint: 512 });
+  const chest = Chest.make(gl, T), nimo = Clownfish.make(gl, T, { detail: .8 });
   const empty = gl.createVertexArray(), fbo = gl.createFramebuffer(), sceneFbo = gl.createFramebuffer(), resolveFbo = gl.createFramebuffer(), shadeFbo = gl.createFramebuffer();
   const screen = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   const array = (data, target = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
@@ -302,11 +305,12 @@ const ring = () => {
   const layout = () => {
     W = canvas.clientWidth; H = canvas.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2) * speedy.scale; tall = W < H * .9;
     full = [canvas.width = Math.max(2, Math.round(W * dpr)), canvas.height = Math.max(2, Math.round(H * dpr))];
-    U = tall ? Math.min(W * 1.75, H * .95) : Math.min(W, H * 1.75); D = U * 1.25;
+    const V = inView(), base = (H - V) / 2;
+    U = tall ? Math.min(W * 1.75, V * .95) : Math.min(W, V * 1.75); D = U * 1.25;
     // Two views of the chest: closed and near, then open and further away. x and y (from the middle of the screen), width, distance, turn, tilt.
-    const words = setting(), floor = tall ? H - words.under - words.max * words.lines - 14 : H, f = floor / (.70 * H);
-    shut = tall ? [0, H * -.045, W * .60, 0, -.50, .20] : [0, H * -.095, Math.min(W * .36, H * .58), 0, -.50, .17];
-    const small = tall ? Math.min(W * .30, H * .16) : Math.min(W * .126, H * .212), cx = tall ? W * .075 : W * .025, cy = tall ? H * (.5 - .497 * f) : H * -.030;
+    const words = setting(), floor = tall ? V - words.under - words.max * words.lines - 14 : V, f = floor / (.70 * V);
+    shut = tall ? [0, base + V * -.045, W * .60, 0, -.50, .20] : [0, base + V * -.095, Math.min(W * .36, V * .58), 0, -.50, .17];
+    const small = tall ? Math.min(W * .30, V * .16) : Math.min(W * .126, V * .212), cx = tall ? W * .075 : W * .025, cy = base + (tall ? V * (.5 - .497 * f) : V * -.030);
     wideView = [cx, cy - .39 * small, small, -.80 * U, -.34, .25];
     /* The way of the works. Each row is one place on the spiral, from the light (last row) round and round to the front (row 0) and off the top.
        Columns: across, down, width (parts of the screen), depth (parts of U), tilt, how solid. */
@@ -317,8 +321,8 @@ const ring = () => {
       [.480, -.62, .50, .20, -.42, 0], [.405, -.155, .375, .12, -.34, 0], [.330, .240, .290, .02, -.21, 1], [.262, .628, .192, -.14, .08, 1], [.405, .872, .168, -.25, .24, 1], [.585, .905, .150, -.36, .02, 1], [.700, .765, .130, -.47, -.24, 1],
       [.722, .545, .113, -.58, 0, 1], [.648, .362, .100, -.70, .17, 1], [.530, .318, .090, -.82, 0, .95], [.445, .415, .076, -.93, -.15, .80], [.432, .560, .060, -1.02, 0, .45], [.490, .605, .038, -1.08, .1, 0], [.525, .540, .012, -1.1, 0, 0]
     ];
-    const unitW = tall ? Math.min(W, floor * .405 * 1.5 / .76) : Math.min(W, H * 1.72);
-    stops = rows.map(([x, y, w, z, r, a]) => [(x - .5) * W, H * (.5 - y * (tall ? f : 1)), w * unitW, z * U, r, a]);
+    const unitW = tall ? Math.min(W, floor * .405 * 1.5 / .76) : Math.min(W, V * 1.72);
+    stops = rows.map(([x, y, w, z, r, a]) => [(x - .5) * W, base + V * (.5 - y * (tall ? f : 1)), w * unitW, z * U, r, a]);
     levels = [4, 8, 16, 32].map(k => full.map(n => Math.max(2, Math.ceil(n / k))));
     const fresh = (k, [w, h]) => { if (tex[k]) gl.deleteTexture(tex[k]); tex[k] = Water.texture(gl, T[k], gl.TEXTURE_2D); gl.texStorage2D(gl.TEXTURE_2D, 1, HDR, w, h); };
     fresh("scene", full); levels.forEach((size, i) => fresh("b" + i, size));
@@ -352,34 +356,38 @@ const ring = () => {
   const rig = () => {
     const x = clamp((since - 1.05) / 1.75, 0, 1), k = x * x * x * (x * (6 * x - 15) + 10), m = i => mix(shut[i], wideView[i], k), wide = Math.exp(mix(Math.log(shut[2]), Math.log(wideView[2]), k));
     const w = 1 - m(3) / D, s = wide * w, yaw = m(4) + sway[0] * .16, tilt = m(5) - sway[1] * .045, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(tilt), sp = Math.sin(tilt);
-    const ex = [cy, sp * sy, -cp * sy], ey = [0, cp, sp], ez = [sy, -sp * cy, cp * cy], at = [m(0) * w, m(1) * w, m(3)].map((n, i) => n - ey[i] * .21 * s);
+    const ex = [cy, sp * sy, -cp * sy], ey = [0, cp, sp], ez = [sy, -sp * cy, cp * cy], at = [m(0) * w, (m(1) - Dive.drop) * w, m(3)].map((n, i) => n - ey[i] * .21 * s);
     const see = p => [0, 1, 2].map(i => at[i] + (ex[i] * p[0] + ey[i] * p[1] + ez[i] * p[2]) * s);
     return { k, s, wide, see, stage: [...ex.map(n => n * s), 0, ...ey.map(n => n * s), 0, ...ez.map(n => n * s), 0, ...at, 1],
       back: [ex[0] / s, ey[0] / s, ez[0] / s, 0, ex[1] / s, ey[1] / s, ez[1] / s, 0, ex[2] / s, ey[2] / s, ez[2] / s, 0, -dot(ex, at) / s, -dot(ey, at) / s, -dot(ez, at) / s, 1] };
   };
 
   /* ---------- The clownfish ---------- */
-  const school = [[.50, .43], [.90, .37], [.27, .35], [.70, .41], [.38, .38], [1.04, .34]].map(([y, long], i) => ({ i, y, long, th: i / 6 * 6.2832, k: i * 2.1, go: Infinity, v: .5, beat: i * 2.7, gone: false }));
-  const way = (f, th) => {                     // round the chest, and from f.go on up and away
-    const d = Math.max(0, th - f.go), near = 1 - .42 * smooth(d / 2.6), r = 1 + .05 * Math.sin(th * .7 + f.k);
-    return [-Math.cos(th) * (tall ? .74 : 1.06) * r * near, (tall ? f.y * 1.45 : f.y) + .06 * Math.sin(th * .8 + f.k * 1.7) + .95 * d * d, Math.sin(th) * (tall ? .84 : .90) * r * near];
+  const f = { y: .60, long: .50, th: 0, dir: 1, go: Infinity, v: .5, gone: true };
+  const way = th => {                          // round the chest, rising and sinking, either way round, and from f.go on up and away
+    const d = f.go < Infinity ? Math.max(0, (th - f.go) * f.dir) : 0, near = 1 - .42 * smooth(d / 2.6);
+    return [-Math.cos(th) * (tall ? .67 : 1.06) * near, (tall ? 1.25 : 1) * (f.y + .20 * Math.sin(th * .62 - .9)) + .95 * d * d, Math.sin(th) * (tall ? .88 : .94) * near];
   };
-  const pace = (f, th) => { const a = way(f, th), b = way(f, th + .004); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / .004; };
-  const swim = dt => {
-    for (const f of school) {
-      if (f.gone) continue;
-      if (since >= .45 + f.i * .11 && f.go === Infinity) f.go = f.th + .10;
-      if (f.go < Infinity) f.v = Math.min(4.4, f.v + dt * (1.6 + f.v * 2.4)); else f.v = playing ? .52 * (1 + .14 * Math.sin(time * .5 + f.k)) * pace(f, f.th) : 0;   // the same turn for all, so they never bunch up
-      f.th += f.v * dt / pace(f, f.th); f.beat += dt * (f.v ? 4.6 + 5.2 * f.v : 0);
-      if (way(f, f.th)[1] > 7) f.gone = true;
+  const pace = th => { const a = way(th), b = way(th + .004); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / .004; };
+  Dive.chest = {                               // what dive.js needs to know; sizes are on the screen
+    sealed: () => since < 0, gone: () => f.gone, size: () => f.long * rig().s, cam: () => D,
+    front: () => rig().s * .90, behind: () => rig().s * -.80, top: () => rig().see([0, .68, 0])[1],
+    at: th => rig().see(way(th)), turn: dir => { f.dir = dir; }, step: (th, h) => th + f.dir * h / rig().s / pace(th),
+    enter: th => { if (th === undefined) f.dir = 1; f.th = th ?? .30 * Math.PI; f.go = Infinity; f.v = .5; f.gone = false; },
+    pace: () => f.v / f.long,
+    advance: dt => {
+      if (f.gone) return;
+      if (since >= .45 && f.go === Infinity) f.go = f.th + f.dir * .10;
+      if (f.go < Infinity) f.v = Math.min(4, f.v + dt * (1.5 + f.v * 1.8)); else f.v = Dive.playing || Dive.state() === "free" ? .56 * (1 + .14 * Math.sin(time * .5)) * pace(f.th) : 0;
+      f.th += f.dir * f.v * dt / pace(f.th);
+      if (way(f.th)[1] > 7) f.gone = true;
+    },
+    pose: () => {                              // the points of its path under its body
+      const { see, s } = rig(), n = 70, h = f.long / n, pts = []; let a = f.th; for (let i = 0; i < 54; i++) a -= f.dir * h / pace(a);
+      for (let i = 0; i <= 102; i++) { pts.push(see(way(a))); a += f.dir * h / pace(a); }
+      const L = f.long * s;
+      return { L, D, at: d => { const x = clamp(d / L * n + 54, 0, 101.99), i = Math.floor(x), m = x - i; return pts[i].map((v, k) => mix(v, pts[i + 1][k], m)); } };
     }
-  };
-  const posed = (f, { see, s }) => {           // the points of its path under its body, then the body bent along them
-    const n = 70, h = f.long / n, pts = []; let a = f.th; for (let i = 0; i < 52; i++) a -= h / pace(f, a);
-    for (let i = 0; i <= 100; i++) { pts.push(see(way(f, a))); a += h / pace(f, a); }
-    const L = f.long * s, at = d => { const x = clamp(d / L * n + 52, 0, 99.99), i = Math.floor(x), m = x - i; return pts[i].map((v, k) => mix(v, pts[i + 1][k], m)); };
-    const { spine, middle } = nimo.bend(at, L, time + f.k, f.beat, f.go < Infinity ? 1.5 : 1.05);
-    return { f, L, spine, middle };
   };
 
   /* ---------- Where each card is ---------- */
@@ -391,7 +399,7 @@ const ring = () => {
   const pose = c => {
     const home = wrap(c.i - pos), out = since > 90 ? 1 : flow(clamp(home, 0, 10)), off = home > 11 ? 12 : mix(11, home, out);
     const [x, y, w, z, roll, solid] = spot(off), near = Math.exp(-((off / .50) ** 2)), k = 1 - z / D, fa = Math.atan2(y - wideView[1], x - wideView[0]), lean = .44 * (1 - near), far = clamp((off - 3.6) / 6.6, 0, 1);
-    const p = [(x + U * .004 * Math.cos(time * .63 + c.phase)) * k, (y + U * .005 * Math.sin(time * .8 + c.phase)) * k, z], pull = clamp(speed * .16, -.8, .8) * (1 - c.open), dir = [-Math.sin(fa), Math.cos(fa)];
+    const p = [(x + U * .004 * Math.cos(time * .63 + c.phase)) * k, (y - Dive.drop + U * .005 * Math.sin(time * .8 + c.phase)) * k, z], pull = clamp(speed * .16, -.8, .8) * (1 - c.open), dir = [-Math.sin(fa), Math.cos(fa)];
     const yaw = -lean * Math.cos(fa) + .16 * near + .030 * Math.sin(time * .7 + c.phase), pitch = lean * Math.sin(fa) - .05 * near + .022 * Math.sin(time * .6 + c.phase * .7), tilt = roll + .012 * Math.sin(time * .9 + c.phase * 1.3);
     const s = { p, w: w * k, h: w * k / 1.5, yaw, pitch, roll: tilt, near, fog: smooth(far) * .80, soft: far * far * 1.6, bend: 1 / (U * .60) * (tall ? .5 : .8), wave: 1, shine: mix(.75, .12, near), drag: dir.map(d => d * pull * (1 - near * .4)), alpha: solid * smooth(out * 5) };
     if (c.open > .0005) {                      // on its way to, or resting in, the opened view
@@ -420,16 +428,15 @@ const ring = () => {
     const calm = 1 - veil * .96, view = rig(), { s: one, wide, see, stage } = view, glow = light(), lid = lidAngle(), open_ = smooth((since - .5) / .9);
     const core = see([0, mix(.34, .60, open_), 0]), k = 1 - core[2] / D, mid = see([0, .32, 0]), R = one * 1.75;
     const lamp = [core[0] / k, core[1] / k, core[2]], leak = since < 0 ? .62 + .16 * Math.sin(time * 1.5) + .10 * Math.sin(time * 3.7) + 1.1 * nudge() : 1 - smooth((since - .3) / .3) + .8 * Math.exp(-(((since - .22) / .16) ** 2));
-    const set = { ...T, bloom: T.b0, cam: [W, H, D], size: U, one, wide, time, stage, back: view.back, sun: SUN, core: lamp, lamp: core, glow, leak, dim: calm, away: view.k, px: dpr, burst, age: burstAge, rich, puff, haze: 0,
+    const set = { ...T, bloom: T.b0, cam: [W, H, D], size: U, one, wide, time, stage, back: view.back, sun: SUN, core: lamp, lamp: core, glow, leak, dim: calm, away: view.k, edge: Dive.edge, feather: Dive.FEATHER, sink: Dive.down / H, px: dpr, burst, age: burstAge, rich, puff, haze: 0,
       beam: Math.exp(-(((since - 1.25) / .55) ** 2)), heart: mix(.55, 1, view.k), light: [sunX[0] / R, sunY[0] / R, -SUN[0] / R / 2, 0, sunX[1] / R, sunY[1] / R, -SUN[1] / R / 2, 0, sunX[2] / R, sunY[2] / R, -SUN[2] / R / 2, 0, -dot(sunX, mid) / R, -dot(sunY, mid) / R, dot(SUN, mid) / R / 2, 1] };
-    const fish = school.filter(f => !f.gone && !(tall && f.i > 4)).map(f => posed(f, view)).sort((a, b) => a.middle[2] - b.middle[2]);
-    const swimming = ({ f, L, spine }) => ({ ...set, size: L, beat: f.beat, row: time * 9 + f.k + f.beat * .3, spread: f.go < Infinity ? .34 : .72 });
+    const fish = Dive.fish("chest"), swimming = fish && { ...set, size: fish.L, cam: [W, H, fish.D], beat: fish.beat, row: fish.row, spread: fish.spread };
     // shadows, as long as anything moves
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
     const scene_ = [lid, ...stage].map(n => n.toFixed(1)).join();
-    if (fish.length || scene_ !== shaded) {
+    if (fish || scene_ !== shaded) {
       shaded = scene_; gl.bindFramebuffer(gl.FRAMEBUFFER, shadeFbo); gl.viewport(0, 0, SHADE, SHADE); gl.clear(gl.DEPTH_BUFFER_BIT);
-      chest.shadow(set, lid); for (const x of fish) { nimo.load(x.spine); nimo.shadow(swimming(x)); }
+      chest.shadow(set, lid); if (fish) { nimo.load(fish.spine); nimo.shadow(swimming); }
     }
 
     const list = since < 0 ? [] : cards.map(c => ({ c, s: pose(c) })).filter(x => x.s.alpha > .004).sort((a, b) => (a.c.open - b.c.open) * 10 + (a.s.p[2] - b.s.p[2]) / U);
@@ -447,10 +454,11 @@ const ring = () => {
     for (const x of list) if (x.s.p[2] < core[2] && since > DONE && x.c.open < .01) paint(x);
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
     chest.draw(set, lid);
-    const trail = new Float32Array(40).fill(1e5); school.slice(0, 4).forEach((f, i) => { if (!f.gone) trail.set([...way(f, f.th), .30], i * 4); }); for (let i = 0; i < 10; i++) if (trail[i * 4 + 3] > 9) trail[i * 4 + 3] = 0;
+    const trail = new Float32Array(40).fill(1e5), B = view.back; for (let i = 0; i < 10; i++) trail[i * 4 + 3] = 0;
+    if (fish) [.4, .1, -.2, -.5].forEach((d, i) => { const q = fish.at(d * fish.L); trail.set([...[0, 1, 2].map(k => B[k] * q[0] + B[4 + k] * q[1] + B[8 + k] * q[2] + B[12 + k]), .35], i * 4); });
     use.arm({ ...set, trail, span: 1, dim: calm * mix(1, .50, view.k) }); gl.bindVertexArray(arms); gl.drawElementsInstanced(gl.TRIANGLES, shape.idx.length, gl.UNSIGNED_SHORT, 0, armCount);
     gl.enable(gl.BLEND);
-    for (const x of fish) { nimo.load(x.spine); nimo.draw({ ...swimming(x), reach: one, haze: clamp((core[2] - x.middle[2]) / one * .30 + .02, 0, .42), seen: 1, glow: glow * .42 + leak * .10 }, x.spine, x.L); }
+    if (fish) { nimo.load(fish.spine); nimo.draw({ ...swimming, reach: one, haze: clamp((core[2] - fish.middle[2]) / one * .30 + .02, 0, .42) * smooth(Dive.p * 2 - .7), seen: 1, glow: glow * .42 + leak * .10 }, fish.spine, fish.L); }
     gl.disable(gl.DEPTH_TEST);
     if (glow > .001) { use.glow(set); screen(); }
     const last = x => x.c.open >= .01 || x.s.near > .5;
@@ -470,19 +478,18 @@ const ring = () => {
   };
 
   /* ---------- Movement ---------- */
-  let playing = !still, touched = false, visible = false, wait = 0, raf = 0, last = 0, dragging = null;
+  let touched = false, lost = false, wait = 0, dragging = null;
   const release_ = (at, size, much) => { burst.splice(0, 3, ...at); burstAge = 0; puff = size; rich = much; };
   const step = dt => {
-    if (playing) time += dt;
+    if (Dive.playing) time += dt;
     for (const i of [0, 1]) sway[i] += (mouse[i] - sway[i]) * Math.min(1, dt * 3);
     if (since >= 0) {
       const was = since; since += dt; const passed = t => was < t && since >= t;
       if (passed(.36)) { const { see, s } = rig(); release_(see([0, .44, .05]), s, 1); }
       if (passed(READY)) reveal();
-    } else if (playing) {
+    } else if (Dive.playing) {
       puffAge += dt; if (puffAge > 5.2) { puffAge = 0; const { see, s } = rig(); release_(see([.10, .43, .18]), s * .5, .12); }
     }
-    swim(dt);
     if (still) { pos = goal; speed = 0; }
     else for (let i = 0; i < 3; i++) { const t = dt / 3; speed += ((goal - pos) * 34 - speed * 10.2) * t; pos += speed * t; }
     veil = clamp(veil + (opened === null ? -dt : dt) / (still ? .01 : .55), 0, 1);
@@ -495,21 +502,14 @@ const ring = () => {
     }
     burstAge += dt;
     // left alone, the current brings up the next work every few seconds
-    if (playing && !touched && opened === null && !dragging && since > DONE) { wait += dt; if (wait > 6.5) { wait = 0; goal = Math.round(goal) + 1; label(mod(goal, N)); } }
+    if (Dive.playing && !touched && opened === null && !dragging && since > DONE) { wait += dt; if (wait > 6.5) { wait = 0; goal = Math.round(goal) + 1; label(mod(goal, N)); } }
   };
-  const tick = now => {
-    raf = 0; if (!visible) return;
-    const gone = now - last; last = now;
-    if (hero.getBoundingClientRect().bottom > 4 || since >= 0 && since < DONE) speedy.rest(); else if (speedy.frame(gone)) layout();   // measured only while nothing else is drawn
-    step(clamp(gone / 1000, 0, .08)); draw(); raf = requestAnimationFrame(tick);
-  };
-  const wake = () => { if (!raf && visible) { last = performance.now(); raf = requestAnimationFrame(tick); } };
   const reveal = () => {                       // the words come in once the works are out
     section.classList.remove("sealed", "opening"); unlock.hidden = true;
     if (byButton) setTimeout(() => $(".view").focus({ preventScroll: true }), 120);     // it can take the focus once it shows
   };
   let byButton = false;
-  const spring = () => { if (since >= 0) return; byButton = document.activeElement === unlock; section.classList.add("opening"); since = still ? 99 : 0; if (still) { school.forEach(f => f.gone = true); reveal(); } };
+  const spring = () => { if (since >= 0) return; byButton = document.activeElement === unlock; section.classList.add("opening"); since = still ? 99 : 0; if (still) { f.gone = true; reveal(); } };
 
   /* ---------- Touch and mouse ---------- */
   const at = (x, y) => {                       // the card under a point, nearest first
@@ -553,16 +553,23 @@ const ring = () => {
     e.preventDefault(); touched = true; wheel += e.deltaX; if (Math.abs(wheel) > 90) { goal = Math.round(goal) + Math.sign(wheel); wheel = 0; label(mod(goal, N)); }
   }, { passive: false });
   unlock.addEventListener("click", spring);
-  const say = () => { hold.setAttribute("aria-label", playing ? "Pause the movement" : "Play the movement"); hold.classList.toggle("off", !playing); };
-  hold.addEventListener("click", () => { playing = !playing; touched = false; wait = 0; say(); }); say();
+  const say = () => { hold.setAttribute("aria-label", Dive.playing ? "Pause the movement" : "Play the movement"); hold.classList.toggle("off", !Dive.playing); };
+  hold.addEventListener("click", () => { touched = false; wait = 0; Dive.toggle(); });
 
-  const quit = () => { visible = false; section.classList.remove("drawn", "sealed"); scene = null; };   // back to the plain list
+  const quit = () => { lost = true; section.classList.remove("drawn", "sealed"); scene = null; Dive.loosen(); };   // back to the plain list
   layout(); Promise.all(cards.map(cover)).then(ok => { if (!ok.some(Boolean)) quit(); });
-  new ResizeObserver(() => { if (canvas.clientWidth) { layout(); sizeName(); if (opened !== null && photo.naturalWidth) { place(photo.naturalWidth / photo.naturalHeight); sizeTitle(); } draw(); } }).observe(canvas);
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }, { threshold: .02 }).observe(section);
+  new ResizeObserver(() => { if (canvas.clientWidth) { layout(); sizeName(); if (opened !== null && photo.naturalWidth) { place(photo.naturalWidth / photo.naturalHeight); sizeTitle(); } Dive.frame(0); Dive.wake(); } }).observe(canvas);
   canvas.addEventListener("webglcontextlost", quit);
+  say(); if (still) Dive.chest.enter();
+  Dive.add({
+    visible: () => !lost && W > 0 && Dive.p > .012, busy: () => true, label: say,
+    frame: dt => {
+      if (Dive.p < .8 || since >= 0 && since < DONE) speedy.rest(); else if (speedy.frame(Dive.gone)) layout();     // measured only while nothing else is drawn
+      step(dt); draw();
+    }
+  });
   return {
-    front: () => mod(Math.round(goal), M), near: () => { const r = section.getBoundingClientRect(); return since > READY && Math.abs(r.top) < r.height * .5; },
+    front: () => mod(Math.round(goal), M), near: () => since > READY && Dive.p > .9,
     turn: by => { touched = true; goal = Math.round(goal) + by; label(mod(goal, N)); },
     open: (slot, hit) => { const c = cards[slot]; touched = true; goal = Math.round(pos + wrap(slot - pos)); c.ripple = 0; c.tap = hit?.tap || [0, 0]; const s = pose(c); release_([hit ? hit.x : s.p[0], hit ? hit.y : s.p[1], 0], U * .30, .22); },
     picture: async (slot, src) => {
@@ -572,7 +579,7 @@ const ring = () => {
       c.to = t; c.swap = 0; c.changed = true; c.ripple = 0; c.tap = [0, 0];
     },
     close: () => {},
-    test: s => { if (s.since !== undefined) { since = s.since; if (since > 5) { school.forEach(f => f.gone = true); reveal(); } } if (s.spring) spring(); if (s.pos !== undefined) pos = goal = s.pos; if (s.time !== undefined) time = s.time; visible = true; const n = s.run || 0; for (let i = 0; i < n; i++) step(1 / 60); draw(); gl.finish(); visible = false; return [gl.getError(), HDR === gl.RGBA16F, samples, pos, since]; }
+    test: s => { if (s.since !== undefined) { since = s.since; if (since > 5) { f.gone = true; reveal(); } } if (s.spring) spring(); if (s.pos !== undefined) pos = goal = s.pos; if (s.time !== undefined) time = s.time; return [gl.getError(), HDR === gl.RGBA16F, samples, pos, since]; }
   };
 };
 
@@ -583,8 +590,7 @@ const start = async () => {
   await new Promise(r => self.requestIdleCallback ? requestIdleCallback(r, { timeout: 1200 }) : setTimeout(r, 500));   // the opening goes first
   try { scene = ring(); } catch (e) { console.error("The chest could not be drawn:", e); }
   section.classList.remove("waiting"); section.classList.toggle("drawn", !!scene); section.classList.toggle("sealed", !!scene); shown = -1; label(0, true);
-  const dive = () => hero.style.setProperty("--dive", clamp(scrollY / (innerHeight * .55), 0, 1).toFixed(3));
-  addEventListener("scroll", dive, { passive: true }); dive();
+  if (!scene) Dive.loosen();
 };
 start();
 }
