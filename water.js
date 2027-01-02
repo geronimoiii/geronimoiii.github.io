@@ -121,15 +121,15 @@ const armShape = () => {
 /* Keeps a scene smooth on slower devices by drawing it with fewer pixels. Some phones hold every page at 30 frames a second, to save
    power for instance. Fewer pixels can't help there, so if a step down brings no gain it is taken back. scale is the size to draw at. */
 const pacer = (least = .5) => {
-  let sum = 0, n = 0, before = 0, from = 1, settled = false;
+  let times = [], spent = 0, before = 0, from = 1, settled = false;
   const me = {
     scale: 1,
-    rest: () => { sum = n = 0; },
+    rest: () => { times = []; spent = 0; },
     frame: gone => {                           // true when the size to draw at has changed
-      if (settled || gone > 250) return false;
-      if (++n > 12) sum += gone;               // the first frames after a change are always slow
-      if (n < 52) return false;
-      const now = sum / (n - 12); me.rest();
+      if (settled) return false;
+      times.push(gone); spent += gone;
+      if (times.length < 50 && (times.length < 7 || spent < 1800)) return false;     // about a second, or a few frames where each takes long
+      const now = times.sort((a, b) => a - b)[times.length >> 1]; me.rest();        // the middle one, so a single hiccup doesn't count
       if (before && now > before * .88) { me.scale = from; settled = true; return true; }
       if (now < 27 || me.scale <= least) { before = 0; return false; }
       before = now; from = me.scale; me.scale = Math.max(least, me.scale * .7); return true;
